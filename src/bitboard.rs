@@ -1,0 +1,177 @@
+use crate::board::Square;
+use std::{
+    fmt::Display,
+    ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, BitXorAssign, Not},
+};
+
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Clone, Copy)]
+pub struct Bitboard(pub u64);
+
+impl Bitboard {
+    pub const fn bitscan_lsb(&self) -> u32 {
+        match self.0 == 0 {
+            true => 64,
+            false => self.0.trailing_zeros(),
+        }
+    }
+
+    pub const fn get(&self) -> u64 {
+        self.0
+    }
+
+    pub const fn full() -> Self {
+        Bitboard(0xFFFFFFFFFFFFFFFFu64)
+    }
+}
+
+impl const BitAnd for Bitboard {
+    type Output = Self;
+    fn bitand(self, rhs: Self) -> Self::Output {
+        Bitboard::from(self.0 & rhs.0)
+    }
+}
+
+impl const BitOr for Bitboard {
+    type Output = Self;
+    fn bitor(self, rhs: Self) -> Self::Output {
+        Bitboard::from(self.0 | rhs.0)
+    }
+}
+
+impl const BitXor for Bitboard {
+    type Output = Self;
+    fn bitxor(self, rhs: Self) -> Self::Output {
+        Bitboard::from(self.0 ^ rhs.0)
+    }
+}
+
+impl const Not for Bitboard {
+    type Output = Self;
+    fn not(self) -> Self::Output {
+        Bitboard::from(!self.0)
+    }
+}
+
+impl const BitXorAssign for Bitboard {
+    fn bitxor_assign(&mut self, rhs: Self) {
+        self.0 ^= rhs.0;
+    }
+}
+
+impl const BitAndAssign for Bitboard {
+    fn bitand_assign(&mut self, rhs: Self) {
+        self.0 &= rhs.0;
+    }
+}
+
+impl const BitOrAssign for Bitboard {
+    fn bitor_assign(&mut self, rhs: Self) {
+        self.0 |= rhs.0;
+    }
+}
+
+impl const From<u64> for Bitboard {
+    fn from(value: u64) -> Self {
+        Self(value)
+    }
+}
+
+impl From<&u64> for Bitboard {
+    fn from(value: &u64) -> Self {
+        Self(*value)
+    }
+}
+
+impl From<Bitboard> for u64 {
+    fn from(value: Bitboard) -> Self {
+        value.0
+    }
+}
+
+impl From<&Bitboard> for u64 {
+    fn from(value: &Bitboard) -> Self {
+        value.0
+    }
+}
+
+impl const From<Square> for Bitboard {
+    fn from(value: Square) -> Self {
+        Bitboard::from(1u64 << value as u64)
+    }
+}
+
+impl From<&str> for Bitboard {
+    fn from(value: &str) -> Self {
+        let value = value.to_lowercase();
+        if value == "-" {
+            return Bitboard::from(0);
+        }
+
+        let mut file: u64 = value.chars().nth(0).unwrap().into();
+        let mut rank: u64 = value.chars().nth(1).unwrap().into();
+
+        file -= u64::from('a');
+        rank -= u64::from('1');
+
+        Bitboard::from(1u64 << (8 * rank + file))
+    }
+}
+
+impl Display for Bitboard {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut out = "".to_owned();
+
+        println!("{}", self.0);
+        for i in 0..64 {
+            let posa: Bitboard = Square::from(i).into();
+            let pos = posa.0.swap_bytes();
+
+            out += match pos & Into::<u64>::into(*self) == 0 {
+                true => ".",
+                false => "P",
+            };
+
+            if i % 8 == 7 {
+                out += "\n";
+            }
+        }
+        f.write_str(&out)
+    }
+}
+
+impl const Default for Bitboard {
+    fn default() -> Self {
+        Bitboard::from(0)
+    }
+}
+
+impl const From<Bitboard> for bool {
+    fn from(value: Bitboard) -> Self {
+        value.0 != 0
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct BitboardIter(u64);
+
+impl Iterator for BitboardIter {
+    type Item = Bitboard;
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.0 == 0 {
+            return None;
+        }
+
+        let old = self.0;
+        let new = old & (old - 1);
+        self.0 = new;
+        Some(Bitboard(old ^ new))
+    }
+}
+
+impl IntoIterator for Bitboard {
+    type Item = Bitboard;
+    type IntoIter = BitboardIter;
+    fn into_iter(self) -> Self::IntoIter {
+        BitboardIter(self.0)
+    }
+}

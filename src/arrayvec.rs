@@ -1,0 +1,140 @@
+use std::cmp::Ordering;
+use std::fmt::Debug;
+use std::mem::MaybeUninit;
+use std::ptr;
+
+#[derive(Debug)]
+pub struct ArrayVec<T, const N: usize> {
+    data: [T; N],
+    size: usize,
+}
+
+impl<T: Ord, const N: usize> ArrayVec<T, N> {
+    pub fn new() -> Self {
+        ArrayVec {
+            data: unsafe { MaybeUninit::uninit().assume_init() },
+            size: 0,
+        }
+    }
+
+    pub fn push(&mut self, elem: T) {
+        if self.size >= N {
+            panic!("Tried to push to full ArrayVec!");
+        }
+        self.data[self.size] = elem;
+        self.size += 1;
+    }
+
+    pub fn pop(&mut self) -> T {
+        if self.size == 0 {
+            panic!("Tried to pop from empty ArrayVec!");
+        }
+
+        let elem = &mut self.data[self.size - 1] as *mut T;
+        self.size -= 1;
+        unsafe { ptr::read(elem) }
+    }
+
+    pub fn get(&self, idx: usize) -> T {
+        if idx >= self.size {
+            panic!("Tried to get at illegal index in ArrayVec!");
+        }
+
+        let elem = &self.data[idx] as *const T;
+        unsafe { ptr::read(elem) }
+    }
+
+    pub fn get_borrow<'a>(&'a self, idx: usize) -> &'a T {
+        if idx >= self.size {
+            panic!("Tried to get at illegal index in ArrayVec!");
+        }
+
+        let elem = &self.data[idx];
+        elem
+    }
+
+    pub fn last(&self) -> T {
+        if self.size == 0 {
+            panic!("Tried to get last from empty ArrayVec!");
+        }
+
+        let elem = &self.data[self.size - 1] as *const T;
+        unsafe { ptr::read(elem) }
+    }
+
+    pub fn drop(&mut self) {
+        if self.size == 0 {
+            panic!("Tried to get last from empty ArrayVec!");
+        }
+
+        self.size -= 1;
+    }
+
+    pub fn size(&self) -> usize {
+        self.size
+    }
+
+    pub fn sort_unstable(&mut self) {
+        self.data[..self.size].sort_unstable();
+    }
+}
+
+impl<T: PartialEq, const N: usize> PartialEq for ArrayVec<T, N> {
+    fn eq(&self, other: &Self) -> bool {
+        if self.size != other.size {
+            return false;
+        }
+
+        for i in 0..self.size {
+            if self.data[i] != other.data[i] {
+                return false;
+            }
+        }
+        true
+    }
+}
+
+impl<T: PartialOrd, const N: usize> PartialOrd for ArrayVec<T, N> {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        // sizes
+        if self.size > other.size {
+            return Some(Ordering::Greater);
+        }
+        if self.size < other.size {
+            return Some(Ordering::Less);
+        }
+
+        for i in 0..self.size {
+            if self.data[i] < other.data[i] {
+                return Some(Ordering::Less);
+            }
+            if self.data[i] > other.data[i] {
+                return Some(Ordering::Greater);
+            }
+        }
+        Some(Ordering::Equal)
+    }
+}
+
+impl<T: PartialEq, const N: usize> Eq for ArrayVec<T, N> {}
+impl<T: PartialOrd, const N: usize> Ord for ArrayVec<T, N> {
+    fn cmp(&self, other: &Self) -> Ordering {
+        // sizes
+        if self.size > other.size {
+            return Ordering::Greater;
+        }
+        if self.size < other.size {
+            return Ordering::Less;
+        }
+
+        for i in 0..self.size {
+            if self.data[i] < other.data[i] {
+                return Ordering::Less;
+            }
+            if self.data[i] > other.data[i] {
+                return Ordering::Greater;
+            }
+        }
+        Ordering::Equal
+    }
+}

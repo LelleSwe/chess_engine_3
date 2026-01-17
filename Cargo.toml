@@ -1,0 +1,9 @@
+[package]
+name = "chess_engine_3"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+
+[unstable]
+nightly-options = ["const_trait_impl", "const_cmp", "const_closures"]

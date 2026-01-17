@@ -1,0 +1,16 @@
+#![feature(const_cmp, const_trait_impl, const_convert, const_default, const_ops)]
+
+use crate::uci::uci;
+
+pub mod arrayvec;
+pub mod bitboard;
+pub mod board;
+pub mod engine;
+pub mod movegen;
+pub mod moves;
+pub mod tests;
+pub mod uci;
+
+fn main() {
+    uci();
+}
