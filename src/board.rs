@@ -376,9 +376,9 @@ impl Board {
 
     pub fn make_move(&mut self, mov: Move) {
         let promote = mov.promotion();
-        let from_sq = mov.from();
+        let from_sq = mov.from_sq();
         let from_bb = Bitboard::from(from_sq);
-        let to_sq = mov.to();
+        let to_sq = mov.to_sq();
         let to_bb = Bitboard::from(to_sq);
         let pc = self.get_piece(from_bb);
         let capture = self.get_piece(to_bb);

@@ -8,8 +8,8 @@ use crate::{
 pub fn move_piece() {
     let mut board = Board::default();
     let mov = Move::new(Square::E2, Square::E4);
-    let from = Bitboard::from(mov.from());
-    let to = Bitboard::from(mov.to());
+    let from = Bitboard::from(mov.from_sq());
+    let to = Bitboard::from(mov.to_sq());
 
     println!("{}", board);
     board.make_move(mov);
@@ -17,7 +17,7 @@ pub fn move_piece() {
     let expected = Board::from_fen("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1");
     println!("{}", from);
     println!("{}", to);
-    println!("what {} {}", mov.from(), mov.to());
+    println!("what {} {}", mov.from_sq(), mov.to_sq());
 
     println!("{}", board);
     println!("{}", expected);

@@ -8,7 +8,9 @@ pub mod board;
 pub mod engine;
 pub mod movegen;
 pub mod moves;
+pub mod search;
 pub mod tests;
+pub mod timestat;
 pub mod uci;
 
 fn main() {

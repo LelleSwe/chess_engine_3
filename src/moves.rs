@@ -17,10 +17,10 @@ impl Move {
         Self(((to as u16) << 6) | (from as u16) | ((promote as u16) << 12))
     }
 
-    pub fn from(&self) -> Square {
+    pub fn from_sq(&self) -> Square {
         Square::from((self.0 & 0b111111) as u8)
     }
-    pub fn to(&self) -> Square {
+    pub fn to_sq(&self) -> Square {
         Square::from(((self.0 >> 6) & 0b111111) as u8)
     }
 
@@ -31,8 +31,8 @@ impl Move {
 
 impl Display for Move {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let from = self.from();
-        let to = self.to();
+        let from = self.from_sq();
+        let to = self.to_sq();
 
         let prom = self.promotion().format_short();
         f.write_str(&format!("{}{}{}", from, to, prom).to_lowercase())
@@ -135,7 +135,7 @@ impl DefaultMoveList {
     pub fn to_targets(&self) -> Bitboard {
         let mut bb = Bitboard(0);
         for mov in self.iter() {
-            bb |= mov.to().into();
+            bb |= mov.to_sq().into();
         }
         bb
     }

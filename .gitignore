@@ -1,3 +1,9 @@
 /target
 standard.epd
+ethereal_perft.epd
+perf.data
+perf.data.old
+flamegraph_bulk.svg
+flamegraph_nonbulk.svg
+whittington_perft.epd
 perft.py

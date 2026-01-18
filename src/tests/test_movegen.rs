@@ -26,8 +26,8 @@ pub fn pawn_push_white() {
     for mov in move_list.iter() {
         println!(
             "from {} to {} promotion {}",
-            mov.from(),
-            mov.to(),
+            mov.from_sq(),
+            mov.to_sq(),
             mov.promotion()
         );
     }
@@ -47,8 +47,8 @@ pub fn pawn_push_white_blocked() {
         for mov in move_list.iter() {
             println!(
                 "from {} to {} promotion {}",
-                mov.from(),
-                mov.to(),
+                mov.from_sq(),
+                mov.to_sq(),
                 mov.promotion()
             );
         }
@@ -98,8 +98,8 @@ pub fn rook_attack() {
     for mov in move_list.iter() {
         println!(
             "from {} to {} promotion {}",
-            mov.from(),
-            mov.to(),
+            mov.from_sq(),
+            mov.to_sq(),
             mov.promotion()
         );
     }
@@ -118,8 +118,8 @@ pub fn rook_pinned() {
     for mov in move_list.iter() {
         println!(
             "from {} to {} promotion {}",
-            mov.from(),
-            mov.to(),
+            mov.from_sq(),
+            mov.to_sq(),
             mov.promotion()
         );
     }
@@ -143,8 +143,8 @@ pub fn rook_king_checked() {
     for mov in move_list.iter() {
         println!(
             "from {} to {} promotion {}",
-            mov.from(),
-            mov.to(),
+            mov.from_sq(),
+            mov.to_sq(),
             mov.promotion()
         );
     }
@@ -176,8 +176,8 @@ pub fn rook_king_checked_block() {
     for mov in move_list.iter() {
         println!(
             "from {} to {} promotion {}",
-            mov.from(),
-            mov.to(),
+            mov.from_sq(),
+            mov.to_sq(),
             mov.promotion()
         );
     }
@@ -201,8 +201,8 @@ pub fn black_pawn_double_push() {
     for mov in move_list.iter() {
         println!(
             "from {} to {} promotion {}",
-            mov.from(),
-            mov.to(),
+            mov.from_sq(),
+            mov.to_sq(),
             mov.promotion()
         );
     }
@@ -221,8 +221,8 @@ pub fn bishop_move_diag() {
     for mov in move_list.iter() {
         println!(
             "from {} to {} promotion {}",
-            mov.from(),
-            mov.to(),
+            mov.from_sq(),
+            mov.to_sq(),
             mov.promotion()
         );
     }
@@ -241,8 +241,8 @@ pub fn black_pinned_pawn_case() {
     for mov in move_list.iter() {
         println!(
             "from {} to {} promotion {}",
-            mov.from(),
-            mov.to(),
+            mov.from_sq(),
+            mov.to_sq(),
             mov.promotion()
         );
     }
@@ -272,8 +272,8 @@ pub fn king_miss_legal_case() {
     for mov in move_list.iter() {
         println!(
             "from {} to {} promotion {}",
-            mov.from(),
-            mov.to(),
+            mov.from_sq(),
+            mov.to_sq(),
             mov.promotion()
         );
     }
@@ -297,8 +297,8 @@ pub fn some_kind_of_en_passant_miss() {
     for mov in move_list.iter() {
         println!(
             "from {} to {} promotion {}",
-            mov.from(),
-            mov.to(),
+            mov.from_sq(),
+            mov.to_sq(),
             mov.promotion()
         );
     }
@@ -323,8 +323,8 @@ pub fn king_xray_check_avoid() {
     for mov in move_list.iter() {
         println!(
             "from {} to {} promotion {}",
-            mov.from(),
-            mov.to(),
+            mov.from_sq(),
+            mov.to_sq(),
             mov.promotion()
         );
     }
@@ -349,8 +349,8 @@ pub fn illegal_castle_case() {
     for mov in move_list.iter() {
         println!(
             "from {} to {} promotion {}",
-            mov.from(),
-            mov.to(),
+            mov.from_sq(),
+            mov.to_sq(),
             mov.promotion()
         );
     }
@@ -375,8 +375,8 @@ pub fn missing_castle_case() {
     for mov in move_list.iter() {
         println!(
             "from {} to {} promotion {}",
-            mov.from(),
-            mov.to(),
+            mov.from_sq(),
+            mov.to_sq(),
             mov.promotion()
         );
     }
@@ -400,8 +400,8 @@ pub fn illegal_fakepin_en_passant_case() {
     for mov in move_list.iter() {
         println!(
             "from {} to {} promotion {}",
-            mov.from(),
-            mov.to(),
+            mov.from_sq(),
+            mov.to_sq(),
             mov.promotion()
         );
     }
@@ -425,8 +425,8 @@ pub fn illegal_fakepin_en_passant_case2() {
     for mov in move_list.iter() {
         println!(
             "from {} to {} promotion {}",
-            mov.from(),
-            mov.to(),
+            mov.from_sq(),
+            mov.to_sq(),
             mov.promotion()
         );
     }
@@ -450,8 +450,8 @@ pub fn missing_en_passant_case() {
     for mov in move_list.iter() {
         println!(
             "from {} to {} promotion {}",
-            mov.from(),
-            mov.to(),
+            mov.from_sq(),
+            mov.to_sq(),
             mov.promotion()
         );
     }
@@ -475,8 +475,8 @@ pub fn missing_en_passant_case2() {
     for mov in move_list.iter() {
         println!(
             "from {} to {} promotion {}",
-            mov.from(),
-            mov.to(),
+            mov.from_sq(),
+            mov.to_sq(),
             mov.promotion()
         );
     }

@@ -76,15 +76,38 @@ pub fn uci() {
                             let board = Board::default();
                             engine.set_board(board);
                         }
+                        "moves" => {
+                            while let Some(movestr) = parts.next() {
+                                let mov = Move::from(movestr);
+                                engine.make_move(mov);
+                            }
+                        }
                         _ => (),
                     };
                 }
+            }
+
+            "go" => {
+                while let Some(arg) = parts.next() {
+                    let _ = match arg {
+                        "btime" => engine.add_btime(parts.next().unwrap()),
+                        "wtime" => engine.add_wtime(parts.next().unwrap()),
+                        "binc" => engine.add_binc(parts.next().unwrap()),
+                        "winc" => engine.add_winc(parts.next().unwrap()),
+                        "movestogo" => engine.add_movestogo(parts.next().unwrap()),
+                        "depth" => engine.add_depth(parts.next().unwrap()),
+                        "movetime" => engine.add_movetime(parts.next().unwrap()),
+                        _ => Ok(()),
+                    };
+                }
+                engine.search();
             }
 
             "perft" => {
                 let mut depth = 1;
                 let mut debug = false;
                 let mut time = false;
+                let mut bulk = false;
                 while let Some(arg) = parts.next() {
                     let _ = match u32::from_str_radix(arg, 10) {
                         Ok(s) => depth = s,
@@ -92,6 +115,7 @@ pub fn uci() {
                     };
                     let _ = match arg {
                         "debug" => debug = true,
+                        "bulk" => bulk = true,
                         "time" => time = true,
                         _ => (),
                     };
@@ -99,18 +123,20 @@ pub fn uci() {
                 let (start, end);
                 start = Instant::now();
                 // println!("perfting with debug enabled: {} on depth {}", debug, depth);
-                let tot = if debug {
-                    engine.perft::<true>(depth)
-                } else {
-                    engine.perft::<false>(depth)
+                let tot = match (debug, bulk) {
+                    (true, true) => engine.perft::<true, true>(depth),
+                    (true, false) => engine.perft::<true, false>(depth),
+                    (false, true) => engine.perft::<false, true>(depth),
+                    (false, false) => engine.perft::<false, false>(depth),
                 };
-                println!("{}", tot);
+                println!("{}", tot.0);
                 if time {
                     end = Instant::now();
                     println!(
-                        "time taken: {} seconds\nnps: {}",
+                        "time taken: {} seconds\n total nodes: {}\nnps: {}",
                         (end - start).as_secs_f64(),
-                        tot as f64 / (end - start).as_secs_f64()
+                        tot.1,
+                        tot.1 as f64 / (end - start).as_secs_f64()
                     );
                 }
             }

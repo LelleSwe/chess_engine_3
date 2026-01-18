@@ -62,7 +62,38 @@ impl<MG: MoveGen, ML: MoveList> Engine<MG, ML> {
         self.boards.get(self.ply_count).unwrap()
     }
 
-    pub fn perft<const DEBUG: bool>(&mut self, depth: u32) -> i64 {
+    pub fn add_wtime(&mut self, time: &str) -> Result<(), ()> {
+        todo!()
+    }
+    pub fn add_btime(&mut self, time: &str) -> Result<(), ()> {
+        todo!()
+    }
+    pub fn add_winc(&mut self, time: &str) -> Result<(), ()> {
+        todo!()
+    }
+    pub fn add_binc(&mut self, time: &str) -> Result<(), ()> {
+        todo!()
+    }
+    pub fn add_movestogo(&mut self, moves: &str) -> Result<(), ()> {
+        todo!()
+    }
+    pub fn add_depth(&mut self, depth: &str) -> Result<(), ()> {
+        todo!()
+    }
+    pub fn add_movetime(&mut self, movetime: &str) -> Result<(), ()> {
+        todo!()
+    }
+
+    pub fn search(&mut self) {
+        todo!()
+    }
+
+    pub fn perft<const DEBUG: bool, const BULK: bool>(&mut self, depth: u32) -> (i64, i64) {
+        if !BULK {
+            if depth == 0 {
+                return (1, 1);
+            }
+        }
         self.ensure_movegen();
         let mut move_list = DefaultMoveList::new();
         let movegen = self
@@ -74,25 +105,29 @@ impl<MG: MoveGen, ML: MoveList> Engine<MG, ML> {
         let board = &self.boards[self.ply_count];
         movegen.generate_moves(board, &mut move_list);
 
-        if depth == 1 {
-            if DEBUG {
-                for mov in move_list.iter() {
-                    println!("{} - {}", mov, 1);
+        if BULK {
+            if depth == 1 {
+                if DEBUG {
+                    for mov in move_list.iter() {
+                        println!("{} - {}", mov, 1);
+                    }
                 }
+                let len = move_list.len() as i64;
+                return (len, 1 + len);
             }
-            return move_list.len() as i64;
         }
 
-        let mut tot = 0;
+        let mut tot = (0, 1);
         for mov in move_list.iter() {
             self.make_move(*mov);
-            let res = self.perft::<false>(depth - 1);
+            let res = self.perft::<false, BULK>(depth - 1);
             self.undo_move();
             if DEBUG {
-                println!("{} - {}", mov, res);
+                println!("{} - {}", mov, res.0);
             }
 
-            tot += res;
+            tot.0 += res.0;
+            tot.1 += res.1;
         }
         tot
     }
