@@ -7,3 +7,4 @@ flamegraph_bulk.svg
 flamegraph_nonbulk.svg
 whittington_perft.epd
 perft.py
+flamegraph.svg

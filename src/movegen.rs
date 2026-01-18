@@ -1,6 +1,6 @@
 use crate::{
     bitboard::Bitboard,
-    board::{self, Board, Castle, FILES, Piece, RANKS, Square},
+    board::{self, Board, Castle, FILES, Piece, Player, RANKS, Square},
     moves::{Move, MoveList},
 };
 
@@ -8,6 +8,7 @@ pub trait MoveGen: Clone {
     fn generate_moves<T: MoveList>(&self, board: &Board, move_list: &mut T);
     fn get_attacks<const opponent: bool>(&self, board: &Board) -> Bitboard;
     fn new(board: &Board) -> Self;
+    fn in_check(board: &Board) -> bool;
 }
 
 #[derive(Clone, Copy)]
@@ -331,7 +332,7 @@ impl DefaultMoveGen {
     /// sets internal bitboards for threatened squares, pinned pieces and checking pieces.
     /// Only for sliding pieces. Also kinda breaks SRP to have all in one function, but saves on
     /// hyperbola_quintessence calls so idk let's do it that way
-    pub fn gen_king_pinned_checked_threatened_dir<const dir: char>(&mut self, board: &Board) {
+    fn gen_king_pinned_checked_threatened_dir<const dir: char>(&mut self, board: &Board) {
         let king_bb = board.get_kings::<false>();
         // otherwise the king can "block" a sliding
         // piece attack against a square behind it,
@@ -987,5 +988,53 @@ impl MoveGen for DefaultMoveGen {
         movegen.gen_king_pinned_checked_threatened_dir::<'d'>(board);
         movegen.gen_king_check_threatened_nonslide(board);
         movegen
+    }
+
+    /// generate the various attacks from the king's position, and if it overlaps a corresponding
+    /// piece on opponents side, then they can see us too.
+    fn in_check(board: &Board) -> bool {
+        let king = board.get_kings::<false>();
+        let king_pos = king.bitscan_lsb() as usize;
+
+        // pawns
+        let opp_pawn = board.get_pawns::<true>();
+        let pawn_att = match board.player {
+            Player::White => &WHITE_PAWN_ATTACKS,
+            Player::Black => &BLACK_PAWN_ATTACKS,
+        };
+        if (pawn_att[king_pos] & opp_pawn).into() {
+            return true;
+        }
+
+        // knights
+        let opp_knight = board.get_knights::<true>();
+        if (KNIGHT_ATTACKS[king_pos] & opp_knight).into() {
+            return true;
+        }
+
+        let all = board.get_all();
+        // rank/file slider
+        let opp_rook_queen = board.get_rooks::<true>() | board.get_queens::<true>();
+        let rank = Self::hyperbola_quintessence_rank(all, king, HYPQUINMASKS[king_pos].rank);
+        if (rank & opp_rook_queen).into() {
+            return true;
+        }
+        let file = Self::hyperbola_quintessence(all, king, HYPQUINMASKS[king_pos].file);
+        if (file & opp_rook_queen).into() {
+            return true;
+        }
+
+        // diag/anti slider
+        let opp_bishop_queen = board.get_bishops::<true>() | board.get_queens::<true>();
+        let diag = Self::hyperbola_quintessence(all, king, HYPQUINMASKS[king_pos].diagonal);
+        if (diag & opp_bishop_queen).into() {
+            return true;
+        }
+        let anti = Self::hyperbola_quintessence(all, king, HYPQUINMASKS[king_pos].anti_diagonal);
+        if (anti & opp_bishop_queen).into() {
+            return true;
+        }
+
+        false
     }
 }

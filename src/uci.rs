@@ -3,16 +3,10 @@ use std::{
     time::Instant,
 };
 
-use crate::{
-    bitboard::Bitboard,
-    board::*,
-    engine::Engine,
-    movegen::DefaultMoveGen,
-    moves::{DefaultMoveList, Move},
-};
+use crate::{bitboard::Bitboard, board::*, engine::Engine, movegen::DefaultMoveGen, moves::Move};
 
 pub fn uci() {
-    let mut engine: Engine<DefaultMoveGen, DefaultMoveList> = Engine::new();
+    let mut engine: Engine<DefaultMoveGen> = Engine::new();
 
     let inp = stdin();
     loop {
@@ -100,7 +94,8 @@ pub fn uci() {
                         _ => Ok(()),
                     };
                 }
-                engine.search();
+                let best_move = engine.search();
+                println!("bestmove {}", best_move);
             }
 
             "perft" => {

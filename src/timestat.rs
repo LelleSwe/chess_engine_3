@@ -15,6 +15,7 @@ pub struct TimeStat {
     nodes_since_last: i64,
     nps: i64,
     depth: u32,
+    best_score: i32,
     start: Option<Instant>,
     timer: Option<Instant>,
     soft_deadline: Option<Instant>,
@@ -22,6 +23,27 @@ pub struct TimeStat {
 }
 
 impl TimeStat {
+    pub fn new() -> Self {
+        Self {
+            wtime: None,
+            btime: None,
+            winc: None,
+            binc: None,
+            movestogo: None,
+            movetime: None,
+            search_depth: None,
+            total_nodes: 0,
+            nodes_since_last: 0,
+            nps: 0,
+            depth: 0,
+            best_score: 0,
+            start: None,
+            timer: None,
+            soft_deadline: None,
+            hard_deadline: None,
+        }
+    }
+
     pub fn add_wtime(&mut self, time: &str) -> Result<(), ()> {
         let millis = match u64::from_str_radix(time, 10) {
             Ok(s) => s,
@@ -81,6 +103,7 @@ impl TimeStat {
 
     pub fn calc_deadlines(&mut self, player: Player) {
         self.start = Some(Instant::now());
+        self.timer = Some(Instant::now());
 
         let (stime, sinc);
         match player {
@@ -109,7 +132,8 @@ impl TimeStat {
                     search_time = Duration::from_millis(20);
                 }
             } else {
-                search_time = stime.unwrap().div_f64(20.) + sinc.unwrap().div_f64(3.0);
+                search_time = stime.unwrap_or(Duration::new(0, 0)).div_f64(20.)
+                    + sinc.unwrap_or(Duration::new(0, 0)).div_f64(3.0);
             }
         }
 
@@ -123,10 +147,10 @@ impl TimeStat {
         let mut ret = String::new();
         if score < CHECKMATE + 200 {
             ret += "mate -M";
-            ret += score.to_string().as_str();
-        } else if score > CHECKMATE - 200 {
+            ret += i32::abs(score - CHECKMATE).to_string().as_str();
+        } else if score > -CHECKMATE - 200 {
             ret += "mate +M";
-            ret += score.to_string().as_str();
+            ret += i32::abs(score + CHECKMATE).to_string().as_str();
         } else {
             ret += "cp ";
             ret += score.to_string().as_str();
@@ -158,26 +182,38 @@ impl TimeStat {
         self.depth = depth;
     }
 
-    pub fn node_probe(&mut self, score: i32) -> bool {
+    pub fn set_best_score(&mut self, score: i32) {
+        self.best_score = score;
+    }
+
+    pub fn node_probe(&mut self) -> bool {
         // tune these constants based on how fast search is
         const PROBE_INTERVAL: i64 = 1 << 16;
         const PRINT_INTERVAL: i64 = 1 << 20;
         if self.total_nodes % PROBE_INTERVAL == 0 {
             self.update();
 
-            if self.total_nodes % PRINT_INTERVAL == 0 {
-                let score_str = Self::format_score(score);
-                let out = format!(
-                    "info score {} depth {} time {} nodes {} nps {}",
-                    score_str,
-                    self.depth,
-                    (self.timer.unwrap() - self.start.unwrap()).as_secs_f32(),
-                    self.total_nodes,
-                    self.nps
-                );
-                println!("{}", out);
+            if self.total_nodes % PRINT_INTERVAL == 0 && self.total_nodes > 0 {
+                self.print_status();
             }
         }
         self.hard_deadline_passed()
+    }
+
+    pub fn print_status(&self) {
+        let score_str = Self::format_score(self.best_score);
+        let out = format!(
+            "info score {} depth {} time {} nodes {} nps {}",
+            score_str,
+            self.depth,
+            (self.timer.unwrap() - self.start.unwrap()).as_millis(),
+            self.total_nodes,
+            self.nps
+        );
+        println!("{}", out);
+    }
+
+    pub fn clear(&mut self) {
+        *self = Self::new();
     }
 }

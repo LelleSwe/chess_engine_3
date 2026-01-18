@@ -27,6 +27,10 @@ impl Move {
     pub fn promotion(&self) -> Piece {
         Piece::from((self.0 >> 12) as u8)
     }
+
+    pub fn null() -> Self {
+        Self(0)
+    }
 }
 
 impl Display for Move {

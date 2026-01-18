@@ -15,6 +15,11 @@ impl Bitboard {
         }
     }
 
+    #[inline(always)]
+    pub const fn popcnt(&self) -> u32 {
+        self.0.count_ones()
+    }
+
     pub const fn get(&self) -> u64 {
         self.0
     }

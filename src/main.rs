@@ -6,6 +6,7 @@ pub mod arrayvec;
 pub mod bitboard;
 pub mod board;
 pub mod engine;
+pub mod eval;
 pub mod movegen;
 pub mod moves;
 pub mod search;

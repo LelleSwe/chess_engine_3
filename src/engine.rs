@@ -4,22 +4,26 @@ use crate::{
     board::Board,
     movegen::MoveGen,
     moves::{DefaultMoveList, Move, MoveList},
+    search::SearchData,
+    timestat::TimeStat,
 };
 
-pub struct Engine<MG: MoveGen, ML: MoveList> {
+pub struct Engine<MG: MoveGen> {
     pub boards: Vec<Board>,
     pub movegens: Vec<Option<MG>>,
     pub ply_count: usize,
-    phantom_ml: PhantomData<ML>,
+    pub statis: TimeStat,
+    pub search: SearchData,
 }
 
-impl<MG: MoveGen, ML: MoveList> Engine<MG, ML> {
+impl<MG: MoveGen> Engine<MG> {
     pub fn new() -> Self {
         Engine {
             boards: vec![Board::get_empty()],
             movegens: vec![None],
             ply_count: 0,
-            phantom_ml: PhantomData,
+            statis: TimeStat::new(),
+            search: SearchData,
         }
     }
 
@@ -51,41 +55,44 @@ impl<MG: MoveGen, ML: MoveList> Engine<MG, ML> {
         self.ply_count -= 1;
     }
 
-    fn ensure_movegen(&mut self) {
+    pub fn ensure_movegen(&mut self) {
         match &self.movegens[self.ply_count] {
             None => self.movegens[self.ply_count] = Some(MG::new(&self.boards[self.ply_count])),
             Some(_) => (),
         }
     }
 
-    pub fn get_board<'a>(&'a self) -> &'a Board {
+    pub fn get_movegen(&self) -> Option<&MG> {
+        match self.movegens.get(self.ply_count).unwrap() {
+            None => None,
+            Some(s) => Some(s),
+        }
+    }
+
+    pub fn get_board(&self) -> &Board {
         self.boards.get(self.ply_count).unwrap()
     }
 
     pub fn add_wtime(&mut self, time: &str) -> Result<(), ()> {
-        todo!()
+        self.statis.add_wtime(time)
     }
     pub fn add_btime(&mut self, time: &str) -> Result<(), ()> {
-        todo!()
+        self.statis.add_btime(time)
     }
     pub fn add_winc(&mut self, time: &str) -> Result<(), ()> {
-        todo!()
+        self.statis.add_winc(time)
     }
     pub fn add_binc(&mut self, time: &str) -> Result<(), ()> {
-        todo!()
+        self.statis.add_binc(time)
     }
     pub fn add_movestogo(&mut self, moves: &str) -> Result<(), ()> {
-        todo!()
+        self.statis.add_movestogo(moves)
     }
     pub fn add_depth(&mut self, depth: &str) -> Result<(), ()> {
-        todo!()
+        self.statis.add_depth(depth)
     }
     pub fn add_movetime(&mut self, movetime: &str) -> Result<(), ()> {
-        todo!()
-    }
-
-    pub fn search(&mut self) {
-        todo!()
+        self.statis.add_movetime(movetime)
     }
 
     pub fn perft<const DEBUG: bool, const BULK: bool>(&mut self, depth: u32) -> (i64, i64) {
@@ -94,14 +101,9 @@ impl<MG: MoveGen, ML: MoveList> Engine<MG, ML> {
                 return (1, 1);
             }
         }
-        self.ensure_movegen();
         let mut move_list = DefaultMoveList::new();
-        let movegen = self
-            .movegens
-            .get_mut(self.ply_count)
-            .unwrap()
-            .as_mut()
-            .unwrap();
+        self.ensure_movegen();
+        let movegen = self.get_movegen().unwrap();
         let board = &self.boards[self.ply_count];
         movegen.generate_moves(board, &mut move_list);
 

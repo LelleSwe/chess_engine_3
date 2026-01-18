@@ -10,3 +10,5 @@ nightly-options = ["const_trait_impl", "const_cmp", "const_closures"]
 
 [profile.release]
 debug = true
+opt-level = 3
+target-cpu = "native"
