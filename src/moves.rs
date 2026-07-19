@@ -35,6 +35,9 @@ impl Move {
 
 impl Display for Move {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.0 == 0 {
+            return f.write_str("0000");
+        }
         let from = self.from_sq();
         let to = self.to_sq();
 

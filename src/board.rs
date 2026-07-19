@@ -1,9 +1,10 @@
 use std::{
     fmt::Display,
+    hash::Hash,
     ops::{BitAnd, BitOr, Not},
 };
 
-use crate::{bitboard::*, moves::Move};
+use crate::{bitboard::*, moves::Move, zobrist::Zobrist};
 
 pub const RANKS: [Bitboard; 8] = {
     let mut ranks = [Bitboard(0); 8];
@@ -273,12 +274,13 @@ pub struct Board {
     pub black_castle: Castle,
     pub enp_square: Bitboard,
     pub player: Player,
+    pub hash: Zobrist,
 }
 
 impl Board {
     /// Generates an empty board with no pieces.
     pub fn get_empty() -> Self {
-        Board {
+        let mut board = Board {
             white_pawn: Bitboard::from(0),
             white_knight: Bitboard::from(0),
             white_bishop: Bitboard::from(0),
@@ -297,7 +299,11 @@ impl Board {
             black_castle: Castle::NoCastle,
             enp_square: Bitboard::default(),
             player: Player::White,
-        }
+            hash: Zobrist::default(),
+        };
+
+        board.hash = Zobrist::derive(&board);
+        board
     }
 
     pub fn get_piece(&self, pos: Bitboard) -> Piece {
@@ -372,6 +378,7 @@ impl Board {
                 }
             }
         }
+        self.hash.flip_piece(player, piece, pos);
     }
 
     pub fn make_move(&mut self, mov: Move) {
@@ -461,6 +468,8 @@ impl Board {
             self.flip_piece(Player::Black, Piece::Rook, Bitboard::from(Square::D8));
         }
 
+        let wcastle = self.white_castle;
+        let bcastle = self.black_castle;
         // king castling right
         if pc == Piece::King {
             if self.player.into() {
@@ -484,7 +493,15 @@ impl Board {
             self.black_castle.remove_short();
         }
 
+        let wcastle2 = self.white_castle;
+        let bcastle2 = self.black_castle;
+        let wcdiff = u8::from(wcastle) ^ u8::from(wcastle2);
+        let bcdiff = u8::from(bcastle) ^ u8::from(bcastle2);
+        self.hash.flip_castle(Player::White, wcdiff);
+        self.hash.flip_castle(Player::Black, bcdiff);
+
         self.player = !self.player;
+        self.hash.flip_player();
     }
 
     /// If the current en passant location is attackable by opponents pawn.
@@ -596,6 +613,7 @@ impl Board {
         // move_count
         // skipped! :P
 
+        board.regen_hash();
         board
     }
 
@@ -658,6 +676,10 @@ impl Board {
     pub fn get_all(&self) -> Bitboard {
         self.white_combined | self.black_combined
     }
+
+    pub fn regen_hash(&mut self) {
+        self.hash = Zobrist::derive(self)
+    }
 }
 
 impl Display for Board {
@@ -712,7 +734,7 @@ impl Display for Square {
 
 impl Default for Board {
     fn default() -> Self {
-        Board {
+        let mut ret = Board {
             white_pawn: Bitboard::from(0xFF00),
             white_knight: Bitboard::from(0x42),
             white_bishop: Bitboard::from(0x24),
@@ -731,6 +753,15 @@ impl Default for Board {
             black_castle: Castle::Both,
             enp_square: Bitboard::default(),
             player: Player::White,
-        }
+            hash: Zobrist::default(),
+        };
+        ret.hash = Zobrist::derive(&ret);
+        ret
+    }
+}
+
+impl Hash for Board {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        state.write_u64(self.hash.0);
     }
 }

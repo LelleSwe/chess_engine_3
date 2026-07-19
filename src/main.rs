@@ -1,4 +1,11 @@
-#![feature(const_cmp, const_trait_impl, const_convert, const_default, const_ops)]
+#![feature(
+    const_cmp,
+    const_trait_impl,
+    const_convert,
+    const_default,
+    const_ops,
+    derive_const
+)]
 
 use crate::uci::uci;
 
@@ -12,7 +19,9 @@ pub mod moves;
 pub mod search;
 pub mod tests;
 pub mod timestat;
+pub mod transtable;
 pub mod uci;
+pub mod zobrist;
 
 fn main() {
     uci();

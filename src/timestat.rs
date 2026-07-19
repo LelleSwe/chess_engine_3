@@ -14,7 +14,7 @@ pub struct TimeStat {
     total_nodes: i64,
     nodes_since_last: i64,
     nps: i64,
-    depth: u32,
+    depth: i32,
     best_score: i32,
     start: Option<Instant>,
     timer: Option<Instant>,
@@ -146,11 +146,11 @@ impl TimeStat {
     pub fn format_score(score: i32) -> String {
         let mut ret = String::new();
         if score < CHECKMATE + 200 {
-            ret += "mate -M";
-            ret += i32::abs(score - CHECKMATE).to_string().as_str();
+            ret += "mate -";
+            ret += (score - CHECKMATE).to_string().as_str();
         } else if score > -CHECKMATE - 200 {
-            ret += "mate +M";
-            ret += i32::abs(score + CHECKMATE).to_string().as_str();
+            ret += "mate ";
+            ret += (score + CHECKMATE).to_string().as_str();
         } else {
             ret += "cp ";
             ret += score.to_string().as_str();
@@ -166,11 +166,24 @@ impl TimeStat {
     }
 
     pub fn soft_deadline_passed(&self) -> bool {
-        self.soft_deadline.unwrap() < self.timer.unwrap()
+        match self.soft_deadline {
+            Some(s) => s < self.timer.unwrap(),
+            None => false,
+        }
     }
 
     pub fn hard_deadline_passed(&self) -> bool {
-        self.hard_deadline.unwrap() < self.timer.unwrap()
+        match self.hard_deadline {
+            Some(s) => s < self.timer.unwrap(),
+            None => false,
+        }
+    }
+
+    pub fn passed_depth(&mut self, depth: i64) -> bool {
+        match self.search_depth {
+            Some(s) => s < depth,
+            None => false,
+        }
     }
 
     pub fn increment_nodes(&mut self) {
@@ -178,7 +191,7 @@ impl TimeStat {
         self.nodes_since_last += 1;
     }
 
-    pub fn set_depth(&mut self, depth: u32) {
+    pub fn set_depth(&mut self, depth: i32) {
         self.depth = depth;
     }
 

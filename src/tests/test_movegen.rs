@@ -23,14 +23,6 @@ pub fn pawn_push_white() {
     expected.push(Move::new(Square::E2, Square::E3));
     expected.sort_unstable();
 
-    for mov in move_list.iter() {
-        println!(
-            "from {} to {} promotion {}",
-            mov.from_sq(),
-            mov.to_sq(),
-            mov.promotion()
-        );
-    }
     assert_eq!(expected, move_list);
 }
 
@@ -44,22 +36,6 @@ pub fn pawn_push_white_blocked() {
 
         move_list.sort_unstable();
         let expected = DefaultMoveList::new();
-        for mov in move_list.iter() {
-            println!(
-                "from {} to {} promotion {}",
-                mov.from_sq(),
-                mov.to_sq(),
-                mov.promotion()
-            );
-        }
-        println!(
-            "{}",
-            BETWEEN_SQUARES[Square::E2 as usize][Square::E4 as usize]
-        );
-        println!(
-            "{}",
-            BETWEEN_SQUARES[Square::E4 as usize][Square::E2 as usize]
-        );
         assert_eq!(expected, move_list);
     }
 }
@@ -69,22 +45,22 @@ pub fn between_square_file_thing() {
     let rank1 = 1;
     let rank2 = 3;
     let file1 = 4;
-    let file2 = 4;
+    // let file2 = 4;
 
     let mut bb = 0u64;
     let bot = rank1.min(rank2);
     let top = rank1.max(rank2);
 
     let mut it = bot;
-    println!("bot {} top {}", bot, top);
+    // println!("bot {} top {}", bot, top);
     while it <= top {
         let pos = 1u64 << (8 * it + file1);
 
         bb |= pos;
-        println!("it {}", it);
+        // println!("it {}", it);
         it += 1;
     }
-    println!("{}", bb);
+    // println!("{}", bb);
     assert_eq!(3, bb.count_ones());
 }
 
@@ -95,16 +71,6 @@ pub fn rook_attack() {
     let movegen = DefaultMoveGen::new(&board);
     movegen.rook_moves::<DefaultMoveList, false>(&board, &mut move_list);
 
-    for mov in move_list.iter() {
-        println!(
-            "from {} to {} promotion {}",
-            mov.from_sq(),
-            mov.to_sq(),
-            mov.promotion()
-        );
-    }
-    println!("{} \n{}", movegen.checkcnt, movegen.checkers);
-    println!("{}", movegen.rook_attacks::<false>(&board));
     assert_eq!(9, move_list.len());
 }
 
@@ -115,17 +81,6 @@ pub fn rook_pinned() {
     let movegen = DefaultMoveGen::new(&board);
     movegen.rook_moves::<DefaultMoveList, false>(&board, &mut move_list);
 
-    for mov in move_list.iter() {
-        println!(
-            "from {} to {} promotion {}",
-            mov.from_sq(),
-            mov.to_sq(),
-            mov.promotion()
-        );
-    }
-    println!("{}", move_list.to_targets());
-    println!("{} \n{}", movegen.checkcnt, movegen.checkers);
-    println!("{}", movegen.rook_attacks::<false>(&board));
     assert_eq!(5, move_list.len());
 }
 
@@ -135,25 +90,7 @@ pub fn rook_king_checked() {
     let mut move_list = DefaultMoveList::new();
     let movegen = DefaultMoveGen::new(&board);
 
-    println!("Generating moves");
     movegen.rook_moves::<DefaultMoveList, false>(&board, &mut move_list);
-
-    println!("{}", board);
-    println!("{}", HYPQUINMASKS[u8::from(Square::G5) as usize].rank);
-    for mov in move_list.iter() {
-        println!(
-            "from {} to {} promotion {}",
-            mov.from_sq(),
-            mov.to_sq(),
-            mov.promotion()
-        );
-    }
-    println!("{}", move_list.to_targets());
-    println!(
-        "{} \n{} \n{}",
-        movegen.checkcnt, movegen.checkers, movegen.checkslide
-    );
-    println!("{}", movegen.rook_attacks::<false>(&board));
     assert_eq!(1, move_list.len());
     assert_eq!(Move::new(Square::G5, Square::E5), move_list.pop());
 }
@@ -161,7 +98,6 @@ pub fn rook_king_checked() {
 #[test]
 pub fn hypquinmask_diagonal_thing() {
     let diag = &HYPQUINMASKS[24 + 6].diagonal;
-    println!("{}", diag);
 
     assert_eq!(4, diag.get().count_ones());
 }
@@ -173,20 +109,6 @@ pub fn rook_king_checked_block() {
     let movegen = DefaultMoveGen::new(&board);
     movegen.rook_moves::<DefaultMoveList, false>(&board, &mut move_list);
 
-    for mov in move_list.iter() {
-        println!(
-            "from {} to {} promotion {}",
-            mov.from_sq(),
-            mov.to_sq(),
-            mov.promotion()
-        );
-    }
-    println!("{}", move_list.to_targets());
-    println!(
-        "{} \n{} \n{}",
-        movegen.checkcnt, movegen.checkers, movegen.checkslide
-    );
-    println!("{}", movegen.rook_attacks::<false>(&board));
     assert_eq!(1, move_list.len());
     assert_eq!(Move::new(Square::C3, Square::C5), move_list.pop());
 }
@@ -198,15 +120,6 @@ pub fn black_pawn_double_push() {
     let movegen = DefaultMoveGen::new(&board);
 
     movegen.pawn_moves::<DefaultMoveList, false>(&board, &mut move_list);
-    for mov in move_list.iter() {
-        println!(
-            "from {} to {} promotion {}",
-            mov.from_sq(),
-            mov.to_sq(),
-            mov.promotion()
-        );
-    }
-    println!("{}", move_list.to_targets());
     assert_eq!(2, move_list.len());
     // assert_eq!(Move::new(Square::C3, Square::C5), move_list.pop());
 }
@@ -218,16 +131,6 @@ pub fn bishop_move_diag() {
     let movegen = DefaultMoveGen::new(&board);
 
     movegen.bishop_moves::<DefaultMoveList, false>(&board, &mut move_list);
-    for mov in move_list.iter() {
-        println!(
-            "from {} to {} promotion {}",
-            mov.from_sq(),
-            mov.to_sq(),
-            mov.promotion()
-        );
-    }
-    println!("{}", move_list.to_targets());
-    println!("{}", movegen.bishop_attacks::<false>(&board));
     assert_eq!(5, move_list.len());
 }
 
@@ -238,27 +141,6 @@ pub fn black_pinned_pawn_case() {
     let movegen = DefaultMoveGen::new(&board);
 
     movegen.pawn_moves::<DefaultMoveList, false>(&board, &mut move_list);
-    for mov in move_list.iter() {
-        println!(
-            "from {} to {} promotion {}",
-            mov.from_sq(),
-            mov.to_sq(),
-            mov.promotion()
-        );
-    }
-    let pawn = Bitboard::from(Square::D7);
-    println!("{}", move_list.to_targets());
-    // println!("{}", movegen.pawn_attacks::<false>(&board));
-    println!("{}", movegen.diag_pin);
-    println!("{}", movegen.pin_mask(pawn, Bitboard::full()));
-    println!(
-        "{}",
-        BETWEEN_SQUARES[Square::E8 as usize][Square::B5 as usize]
-    );
-    println!(
-        "{}",
-        BETWEEN_SQUARES[Square::B5 as usize][Square::E8 as usize]
-    );
     assert_eq!(12, move_list.len());
 }
 
@@ -269,21 +151,6 @@ pub fn king_miss_legal_case() {
     let movegen = DefaultMoveGen::new(&board);
 
     movegen.king_moves::<DefaultMoveList, false>(&board, &mut move_list);
-    for mov in move_list.iter() {
-        println!(
-            "from {} to {} promotion {}",
-            mov.from_sq(),
-            mov.to_sq(),
-            mov.promotion()
-        );
-    }
-
-    println!("pinned? \n{}", movegen.pinned);
-    println!("{}", move_list.to_targets());
-    println!("can attack it? \n{}", movegen.king_attacks::<false>(&board));
-    println!("threatened? \n{}", movegen.threatened);
-    println!("{}", movegen.diag_pin);
-    // println!("{}", movegen.pin_mask(pawn, Bitboard::full()));
     assert_eq!(4, move_list.len());
 }
 
@@ -294,22 +161,6 @@ pub fn some_kind_of_en_passant_miss() {
     let movegen = DefaultMoveGen::new(&board);
 
     movegen.pawn_moves::<DefaultMoveList, false>(&board, &mut move_list);
-    for mov in move_list.iter() {
-        println!(
-            "from {} to {} promotion {}",
-            mov.from_sq(),
-            mov.to_sq(),
-            mov.promotion()
-        );
-    }
-
-    println!("en passant square? \n{}", board.enp_square);
-    println!("pinned? \n{}", movegen.pinned);
-    println!("{}", move_list.to_targets());
-    println!("can attack it? \n{}", movegen.pawn_attacks::<false>(&board));
-    println!("threatened? \n{}", movegen.threatened);
-    println!("{}", movegen.diag_pin);
-    // println!("{}", movegen.pin_mask(pawn, Bitboard::full()));
     assert_eq!(15, move_list.len());
 }
 
@@ -320,21 +171,6 @@ pub fn king_xray_check_avoid() {
     let movegen = DefaultMoveGen::new(&board);
 
     movegen.generate_moves(&board, &mut move_list);
-    for mov in move_list.iter() {
-        println!(
-            "from {} to {} promotion {}",
-            mov.from_sq(),
-            mov.to_sq(),
-            mov.promotion()
-        );
-    }
-
-    println!("en passant square? \n{}", board.enp_square);
-    println!("pinned? \n{}", movegen.pinned);
-    println!("{}", move_list.to_targets());
-    println!("threatened? \n{}", movegen.threatened);
-    println!("{}", movegen.diag_pin);
-    // println!("{}", movegen.pin_mask(pawn, Bitboard::full()));
     assert_eq!(3, move_list.len());
 }
 
@@ -346,21 +182,6 @@ pub fn illegal_castle_case() {
     let movegen = DefaultMoveGen::new(&board);
 
     movegen.generate_moves(&board, &mut move_list);
-    for mov in move_list.iter() {
-        println!(
-            "from {} to {} promotion {}",
-            mov.from_sq(),
-            mov.to_sq(),
-            mov.promotion()
-        );
-    }
-
-    println!("en passant square? \n{}", board.enp_square);
-    println!("pinned? \n{}", movegen.pinned);
-    println!("{}", move_list.to_targets());
-    println!("threatened? \n{}", movegen.threatened);
-    println!("{}", movegen.diag_pin);
-    // println!("{}", movegen.pin_mask(pawn, Bitboard::full()));
     assert_eq!(44, move_list.len());
 }
 
@@ -372,21 +193,6 @@ pub fn missing_castle_case() {
     let movegen = DefaultMoveGen::new(&board);
 
     movegen.generate_moves(&board, &mut move_list);
-    for mov in move_list.iter() {
-        println!(
-            "from {} to {} promotion {}",
-            mov.from_sq(),
-            mov.to_sq(),
-            mov.promotion()
-        );
-    }
-
-    println!("en passant square? \n{}", board.enp_square);
-    println!("pinned? \n{}", movegen.pinned);
-    println!("{}", move_list.to_targets());
-    println!("threatened? \n{}", movegen.threatened);
-    println!("{}", movegen.diag_pin);
-    // println!("{}", movegen.pin_mask(pawn, Bitboard::full()));
     assert_eq!(50, move_list.len());
 }
 
@@ -397,21 +203,6 @@ pub fn illegal_fakepin_en_passant_case() {
     let movegen = DefaultMoveGen::new(&board);
 
     movegen.generate_moves(&board, &mut move_list);
-    for mov in move_list.iter() {
-        println!(
-            "from {} to {} promotion {}",
-            mov.from_sq(),
-            mov.to_sq(),
-            mov.promotion()
-        );
-    }
-
-    println!("en passant square? \n{}", board.enp_square);
-    println!("pinned? \n{}", movegen.pinned);
-    println!("{}", move_list.to_targets());
-    println!("threatened? \n{}", movegen.threatened);
-    println!("{}", movegen.diag_pin);
-    // println!("{}", movegen.pin_mask(pawn, Bitboard::full()));
     assert_eq!(16, move_list.len());
 }
 
@@ -422,21 +213,6 @@ pub fn illegal_fakepin_en_passant_case2() {
     let movegen = DefaultMoveGen::new(&board);
 
     movegen.generate_moves(&board, &mut move_list);
-    for mov in move_list.iter() {
-        println!(
-            "from {} to {} promotion {}",
-            mov.from_sq(),
-            mov.to_sq(),
-            mov.promotion()
-        );
-    }
-
-    println!("en passant square? \n{}", board.enp_square);
-    println!("pinned? \n{}", movegen.pinned);
-    println!("{}", move_list.to_targets());
-    println!("threatened? \n{}", movegen.threatened);
-    println!("{}", movegen.diag_pin);
-    // println!("{}", movegen.pin_mask(pawn, Bitboard::full()));
     assert_eq!(13, move_list.len());
 }
 
@@ -447,21 +223,6 @@ pub fn missing_en_passant_case() {
     let movegen = DefaultMoveGen::new(&board);
 
     movegen.generate_moves(&board, &mut move_list);
-    for mov in move_list.iter() {
-        println!(
-            "from {} to {} promotion {}",
-            mov.from_sq(),
-            mov.to_sq(),
-            mov.promotion()
-        );
-    }
-
-    println!("en passant square? \n{}", board.enp_square);
-    println!("pinned? \n{}", movegen.pinned);
-    println!("{}", move_list.to_targets());
-    println!("threatened? \n{}", movegen.threatened);
-    println!("{}", movegen.diag_pin);
-    // println!("{}", movegen.pin_mask(pawn, Bitboard::full()));
     assert_eq!(7, move_list.len());
 }
 
@@ -472,20 +233,21 @@ pub fn missing_en_passant_case2() {
     let movegen = DefaultMoveGen::new(&board);
 
     movegen.generate_moves(&board, &mut move_list);
-    for mov in move_list.iter() {
-        println!(
-            "from {} to {} promotion {}",
-            mov.from_sq(),
-            mov.to_sq(),
-            mov.promotion()
-        );
-    }
-
-    println!("en passant square? \n{}", board.enp_square);
-    println!("pinned? \n{}", movegen.pinned);
-    println!("{}", move_list.to_targets());
-    println!("threatened? \n{}", movegen.threatened);
-    println!("{}", movegen.diag_pin);
-    // println!("{}", movegen.pin_mask(pawn, Bitboard::full()));
     assert_eq!(31, move_list.len());
+}
+
+#[test]
+pub fn white_in_check() {
+    let board = Board::from_fen("7k/8/8/3K4/8/3r4/8/8 w - - 0 1");
+    let checked = DefaultMoveGen::in_check(&board);
+
+    assert!(checked);
+}
+
+#[test]
+pub fn black_in_check() {
+    let board = Board::from_fen("7k/8/4K3/8/7R/8/8/8 b - - 0 1");
+    let checked = DefaultMoveGen::in_check(&board);
+
+    assert!(checked);
 }

@@ -20,10 +20,10 @@ impl<MG: MoveGen> Engine<MG> {
         movegen.generate_moves(board, &mut move_list);
 
         let mut depth = 0;
-        let mut best_score = CHECKMATE;
         let mut best_move = Move::null();
-        while !self.statis.soft_deadline_passed() {
-            self.statis.set_depth(depth as u32);
+        while !self.statis.soft_deadline_passed() && !self.statis.passed_depth(depth as i64) {
+            let mut best_score = CHECKMATE;
+            self.statis.set_depth(depth);
             for mov in move_list.iter() {
                 self.make_move(*mov);
                 let score = Self::negate_score(self.alpha_beta(CHECKMATE, -CHECKMATE, depth - 1));
@@ -49,11 +49,22 @@ impl<MG: MoveGen> Engine<MG> {
         best_move
     }
 
-    pub fn alpha_beta(&mut self, alpha: i32, beta: i32, depth: i32) -> i32 {
+    pub fn alpha_beta(&mut self, alpha: i32, beta: i32, mut depth: i32) -> i32 {
+        let in_check = DefaultMoveGen::in_check(self.get_board());
+        if in_check {
+            depth += 1;
+        }
+
         if self.statis.node_probe() {
             return alpha;
         }
         self.statis.increment_nodes();
+
+        if let Some(entry) = self.tt.get(self.get_board().hash) {
+            if entry.depth >= depth as i16 {
+                return entry.score;
+            }
+        }
 
         if depth <= 0 {
             return eval(self.get_board());
@@ -69,6 +80,7 @@ impl<MG: MoveGen> Engine<MG> {
         }
 
         let mut best_score = CHECKMATE;
+        let mut best_move = Move::null();
         for mov in move_list.iter() {
             self.make_move(*mov);
             let score = Self::negate_score(self.alpha_beta(-beta, -alpha, depth - 1));
@@ -76,18 +88,20 @@ impl<MG: MoveGen> Engine<MG> {
 
             if score > alpha {
                 alpha = score;
+                best_score = score;
+                best_move = *mov;
                 if score > beta {
                     return score;
                 }
             }
         }
 
-        if best_score == CHECKMATE {
-            best_score = match DefaultMoveGen::in_check(self.get_board()) {
-                true => CHECKMATE,
-                false => 0,
-            }
+        if best_score == CHECKMATE && !in_check {
+            best_score = 0
         }
+
+        self.tt
+            .set(self.get_board().hash, best_score, depth as i16, best_move);
 
         best_score
     }
@@ -99,8 +113,7 @@ impl<MG: MoveGen> Engine<MG> {
         score > -CHECKMATE - 200
     }
 
-    pub fn negate_score(score: i32) -> i32 {
-        let mut score = score;
+    pub fn negate_score(mut score: i32) -> i32 {
         // delay opponent mates as long as possible
         if Self::gets_mated_score(score) {
             score += 1;
