@@ -3,7 +3,9 @@ use std::{
     time::Instant,
 };
 
-use crate::{bitboard::Bitboard, board::*, engine::Engine, movegen::DefaultMoveGen, moves::Move};
+use crate::{
+    bitboard::Bitboard, board::*, engine::Engine, eval::eval, movegen::DefaultMoveGen, moves::Move,
+};
 
 pub fn uci() {
     let mut engine: Engine<DefaultMoveGen> = Engine::new();
@@ -143,6 +145,8 @@ pub fn uci() {
             "quit" => {
                 break;
             }
+
+            "eval" => println!("{}", eval(engine.get_board())),
 
             _ => (),
         }

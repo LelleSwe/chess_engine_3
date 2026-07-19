@@ -68,13 +68,13 @@ impl Piece {
     }
 }
 
-impl From<u8> for Piece {
+impl const From<u8> for Piece {
     fn from(value: u8) -> Self {
         unsafe { *(&value as *const u8 as *const Self) }
     }
 }
 
-impl From<Piece> for u8 {
+impl const From<Piece> for u8 {
     fn from(value: Piece) -> Self {
         unsafe { *(&value as *const Piece as *const Self) }
     }

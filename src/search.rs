@@ -60,11 +60,11 @@ impl<MG: MoveGen> Engine<MG> {
         }
         self.statis.increment_nodes();
 
-        if let Some(entry) = self.tt.get(self.get_board().hash) {
-            if entry.depth >= depth as i16 {
-                return entry.score;
-            }
-        }
+        // if let Some(entry) = self.tt.get(self.get_board().hash) {
+        //     if entry.depth >= depth as i16 {
+        //         return entry.score;
+        //     }
+        // }
 
         if depth <= 0 {
             return eval(self.get_board());

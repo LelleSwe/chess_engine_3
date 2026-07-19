@@ -26,7 +26,7 @@ impl<MG: MoveGen> Engine<MG> {
             ply_count: 0,
             statis: TimeStat::new(),
             search: SearchData,
-            tt: TranspositionTable::new(1 << 24),
+            tt: TranspositionTable::new(1 << 22),
         }
     }
 
