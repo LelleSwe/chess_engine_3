@@ -3,7 +3,7 @@ use std::ops::{BitXor, BitXorAssign};
 use crate::{
     bitboard::Bitboard,
     board::{
-        Board, Castle,
+        Board,
         Piece::{self, *},
         Player,
     },
@@ -17,7 +17,7 @@ const fn rotl(x: u64, k: isize) -> u64 {
 const fn next(s: &mut [u64; 2]) -> u64 {
     let s0 = s[0];
     let mut s1 = s[1];
-    let res = s0.saturating_add(s1);
+    let res = s0.wrapping_add(s1);
     s1 ^= s0;
     s[0] = rotl(s0, 24) ^ s1 ^ (s1 << 16);
     s[1] = rotl(s1, 37);

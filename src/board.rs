@@ -30,6 +30,72 @@ pub const FILES: [Bitboard; 8] = {
     ranks
 };
 
+pub const DIAGONALS: [Bitboard; 64] = {
+    let mut ret: [Bitboard; 64] = [Bitboard::default(); 64];
+    let mut row = 0i32;
+
+    while row < 8 {
+        let mut col = 0i32;
+        while col < 8 {
+            let diagonal = {
+                let mut bb = 0u64;
+                let mut offset = -9i32;
+                while offset < 7 {
+                    offset += 1;
+                    if row + offset < 0
+                        || row + offset >= 8
+                        || col + offset < 0
+                        || col + offset >= 8
+                    {
+                        continue;
+                    }
+
+                    bb |= 1u64 << (8 * (row + offset) + (col + offset));
+                }
+                bb
+            };
+
+            ret[(row * 8 + col) as usize] = Bitboard(diagonal);
+
+            col += 1;
+        }
+        row += 1;
+    }
+    ret
+};
+pub const ANTI_DIAGONALS: [Bitboard; 64] = {
+    let mut ret: [Bitboard; 64] = [Bitboard::default(); 64];
+    let mut row = 0i32;
+
+    while row < 8 {
+        let mut col = 0i32;
+        while col < 8 {
+            let anti_diagonal = {
+                let mut bb = 0u64;
+                let mut offset = -9i32;
+                while offset < 7 {
+                    offset += 1;
+                    if row - offset < 0
+                        || row - offset >= 8
+                        || col + offset < 0
+                        || col + offset >= 8
+                    {
+                        continue;
+                    }
+
+                    bb |= 1u64 << (8 * (row - offset) + (col + offset));
+                }
+                bb
+            };
+            ret[(row * 8 + col) as usize] = Bitboard(anti_diagonal);
+
+            col += 1;
+        }
+        row += 1;
+    }
+    ret
+};
+
 #[repr(u64)]
 pub enum File {
     A = FILES[0].get(),
@@ -362,7 +428,7 @@ impl Board {
                     Piece::Rook => self.white_rook ^= pos,
                     Piece::Queen => self.white_queen ^= pos,
                     Piece::King => self.white_king ^= pos,
-                    Piece::NoPiece => panic!("Attemted to flip none-piece"),
+                    Piece::NoPiece => panic!("Attemted to flip none-piece for white at\n{}", pos),
                 }
             }
             Player::Black => {
@@ -374,14 +440,14 @@ impl Board {
                     Piece::Rook => self.black_rook ^= pos,
                     Piece::Queen => self.black_queen ^= pos,
                     Piece::King => self.black_king ^= pos,
-                    Piece::NoPiece => panic!("Attemted to flip none-piece"),
+                    Piece::NoPiece => panic!("Attemted to flip none-piece for black at\n{}", pos),
                 }
             }
         }
         self.hash.flip_piece(player, piece, pos);
     }
 
-    pub fn make_move(&mut self, mov: Move) {
+    pub fn make_move(&mut self, mov: Move) -> &mut Self {
         let promote = mov.promotion();
         let from_sq = mov.from_sq();
         let from_bb = Bitboard::from(from_sq);
@@ -502,6 +568,8 @@ impl Board {
 
         self.player = !self.player;
         self.hash.flip_player();
+
+        self
     }
 
     /// If the current en passant location is attackable by opponents pawn.
@@ -522,6 +590,7 @@ impl Board {
         }
         attackable_left || attackable_right
     }
+
     pub fn from_fen(inp: &str) -> Self {
         let mut splitted = inp.split_whitespace();
         let mut next = || {

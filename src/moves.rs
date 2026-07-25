@@ -1,4 +1,4 @@
-use std::fmt::Display;
+use std::{fmt::Display, ops::Index};
 
 use crate::{
     arrayvec::ArrayVec,
@@ -163,5 +163,27 @@ impl<'a> Iterator for DefaultMoveListIter<'a> {
         let ret = self.data.arr.get_borrow(self.index);
         self.index += 1;
         Some(ret)
+    }
+}
+
+// impl Index<usize> for DefaultMoveList {
+//     type Output = Move;
+//
+//     fn index(&self, idx: usize) -> &Move {
+//         &self.get(idx)
+//     }
+// }
+
+impl Display for DefaultMoveList {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut ret = String::new();
+        for i in 0..self.len() {
+            if i == self.len() - 1 {
+                ret += &format!("{}", self.get(i));
+            } else {
+                ret += &format!("{}, ", self.get(i));
+            }
+        }
+        f.write_str(&ret)
     }
 }

@@ -1,7 +1,8 @@
+use crate::engine::Engine;
+#[cfg(test)]
 use crate::{
-    bitboard::Bitboard,
-    board::{self, Board, Square},
-    movegen::{self, BETWEEN_SQUARES, DefaultMoveGen, HYPQUINMASKS, MoveGen},
+    board::{Board, Square},
+    movegen::{DefaultMoveGen, HYPQUINMASKS, MoveGen},
     moves::{DefaultMoveList, Move, MoveList},
 };
 
@@ -250,4 +251,96 @@ pub fn black_in_check() {
     let checked = DefaultMoveGen::in_check(&board);
 
     assert!(checked);
+}
+
+#[test]
+pub fn badness_en_passant_check() {
+    let board = Board::from_fen("1nb3B1/1rp5/p3p2r/k1b1NpNp/Pp5P/5KPR/1P1BB3/4R3 b - a3 0 46");
+    let mut move_list = DefaultMoveList::new();
+    let movegen = DefaultMoveGen::new(&board);
+
+    eprintln!("pinned\n{}", movegen.pinned);
+
+    movegen.generate_moves(&board, &mut move_list);
+    assert_eq!(23, move_list.len());
+}
+
+#[test]
+pub fn badness_en_passant_check2() {
+    let board = Board::from_fen("7K/8/8/1k6/2Pp4/8/4B3/8 b - c3 0 1");
+
+    let mut move_list = DefaultMoveList::new();
+    let movegen = DefaultMoveGen::new(&board);
+
+    movegen.generate_moves(&board, &mut move_list);
+    assert_eq!(7, move_list.len());
+}
+
+/*
+ * 8/1k1nR2p/pp1P4/2pn2NP/2p5/P7/1PbP4/R1B1KQ2 w - - 18 41
+ * d2d3 a6a5 f1h1 a5a4 b2b4
+ * Missing move a4b3
+ * Missing move c4b3
+ *
+ * 8/1k1nR2p/1p1P4/2pn2NP/pPp5/P2P4/2b5/R1B1K2Q b - b3 0 43
+ */
+#[test]
+pub fn badness_en_passant_check3() {
+    let mut board = Board::from_fen("8/1k1nR2p/pp1P4/2pn2NP/2p5/P7/1PbP4/R1B1KQ2 w - - 18 41");
+    board
+        .make_move(Move::from("d2d3"))
+        .make_move(Move::from("a6a5"))
+        .make_move(Move::from("f1h1"))
+        .make_move(Move::from("a5a4"))
+        .make_move(Move::from("b2b4"));
+
+    let mut move_list = DefaultMoveList::new();
+    let movegen = DefaultMoveGen::new(&board);
+
+    eprintln!("{}", board.enp_square);
+    eprintln!("{}", board);
+
+    movegen.generate_moves(&board, &mut move_list);
+    eprintln!("{}", move_list);
+    assert_eq!(17, move_list.len());
+
+    // let mut engine: Engine<DefaultMoveGen> = Engine::new();
+    // engine.set_board(board);
+    // // let res = engine.perft::<true, true>(4);
+    // let res = engine.perft::<true, true>(5);
+    //
+    // // assert_eq!(1119557, res.0);
+    // assert_eq!(34978063, res.0);
+}
+
+#[test]
+pub fn badness_en_passant_check3_2() {
+    let mut board = Board::from_fen("8/1k1nR2p/1p1P4/p1pn2NP/2p5/P2P4/1Pb5/R1B1KQ2 w - - 0 42");
+    let mov = Move::from("d3d4");
+    board.make_move(mov);
+
+    let movegen1 = DefaultMoveGen::new(&board);
+    let res = Board::from_fen("8/1k1nR2p/1p1P4/p1pn2NP/2pP4/P7/1Pb5/R1B1KQ2 b - - 0 42");
+    let movegen2 = DefaultMoveGen::new(&res);
+    eprintln!("{}", board);
+    eprintln!("{}", res);
+    assert_eq!(board, res);
+    assert_eq!(movegen1, movegen2);
+}
+
+// missing move c4d3
+#[test]
+pub fn badness_en_passant_check4() {
+    let mut board = Board::from_fen("8/1k1nR2p/pp1P4/2pn2NP/2p5/P7/1PbP4/R1B1KQ2 w - - 18 41");
+    board
+        .make_move(Move::from("b2b3"))
+        .make_move(Move::from("a6a5"))
+        .make_move(Move::from("a3a4"))
+        .make_move(Move::from("b7a6"))
+        .make_move(Move::from("d2d4"));
+
+    let mut move_list = DefaultMoveList::new();
+    let movegen = DefaultMoveGen::new(&board);
+    movegen.generate_moves(&board, &mut move_list);
+    assert_eq!(24, move_list.len());
 }

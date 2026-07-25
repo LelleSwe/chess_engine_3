@@ -8,3 +8,5 @@ flamegraph_nonbulk.svg
 whittington_perft.epd
 perft.py
 flamegraph.svg
+collision_test/a.out
+collision_test/www.txt

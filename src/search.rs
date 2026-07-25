@@ -3,6 +3,7 @@ use crate::{
     eval::eval,
     movegen::{DefaultMoveGen, MoveGen},
     moves::{DefaultMoveList, Move, MoveList},
+    transtable::NodeType,
 };
 
 pub const CHECKMATE: i32 = -100_000;
@@ -49,7 +50,7 @@ impl<MG: MoveGen> Engine<MG> {
         best_move
     }
 
-    pub fn alpha_beta(&mut self, alpha: i32, beta: i32, mut depth: i32) -> i32 {
+    pub fn alpha_beta(&mut self, mut alpha: i32, mut beta: i32, mut depth: i32) -> i32 {
         let in_check = DefaultMoveGen::in_check(self.get_board());
         if in_check {
             depth += 1;
@@ -60,17 +61,43 @@ impl<MG: MoveGen> Engine<MG> {
         }
         self.statis.increment_nodes();
 
-        // if let Some(entry) = self.tt.get(self.get_board().hash) {
-        //     if entry.depth >= depth as i16 {
-        //         return entry.score;
-        //     }
-        // }
+        let mut best_move = Move::null();
+        let mut best_score = CHECKMATE;
+        if let Some(entry) = self.tt.get(self.get_board().hash) {
+            let forced = entry.score;
+            if entry.depth >= depth as i16 {
+                if entry.node_type == NodeType::Exact
+                    || (entry.node_type == NodeType::Beta && forced >= beta)
+                    || (entry.node_type == NodeType::Alpha && forced < alpha)
+                {
+                    return entry.score;
+                }
+
+                // best_move = entry.best_move;
+                // self.make_move(best_move);
+                // let score = Self::negate_score(self.alpha_beta(-beta, -alpha, depth - 1));
+                // self.undo_move();
+                // if score > alpha {
+                //     alpha = score;
+                //     best_score = score;
+                //     if score > beta {
+                //         self.tt.set(
+                //             self.get_board().hash,
+                //             best_score,
+                //             depth as i16,
+                //             best_move,
+                //             NodeType::Beta,
+                //         );
+                //         return score;
+                //     }
+                // }
+            }
+        }
 
         if depth <= 0 {
             return eval(self.get_board());
         }
 
-        let mut alpha = alpha;
         self.ensure_movegen();
         let mut move_list = DefaultMoveList::new();
         {
@@ -79,9 +106,10 @@ impl<MG: MoveGen> Engine<MG> {
             movegen.generate_moves(board, &mut move_list);
         }
 
-        let mut best_score = CHECKMATE;
-        let mut best_move = Move::null();
         for mov in move_list.iter() {
+            if *mov == best_move {
+                continue;
+            }
             self.make_move(*mov);
             let score = Self::negate_score(self.alpha_beta(-beta, -alpha, depth - 1));
             self.undo_move();
@@ -91,6 +119,13 @@ impl<MG: MoveGen> Engine<MG> {
                 best_score = score;
                 best_move = *mov;
                 if score > beta {
+                    self.tt.set(
+                        self.get_board().hash,
+                        best_score,
+                        depth as i16,
+                        best_move,
+                        NodeType::Beta,
+                    );
                     return score;
                 }
             }
@@ -100,8 +135,13 @@ impl<MG: MoveGen> Engine<MG> {
             best_score = 0
         }
 
-        self.tt
-            .set(self.get_board().hash, best_score, depth as i16, best_move);
+        self.tt.set(
+            self.get_board().hash,
+            best_score,
+            depth as i16,
+            best_move,
+            NodeType::Exact,
+        );
 
         best_score
     }

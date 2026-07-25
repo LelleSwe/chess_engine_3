@@ -1,6 +1,6 @@
 use crate::{
     bitboard::Bitboard,
-    board::{self, Board, Castle, FILES, Piece, Player, RANKS, Square},
+    board::{ANTI_DIAGONALS, Board, Castle, DIAGONALS, FILES, Piece, Player, RANKS, Square},
     moves::{Move, MoveList},
 };
 
@@ -307,7 +307,7 @@ pub const BETWEEN_SQUARES: [[Bitboard; 64]; 64] = {
     ret
 };
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Eq, PartialEq)]
 pub struct DefaultMoveGen {
     /// locations of pinned pieces
     pub pinned: Bitboard,
@@ -848,12 +848,25 @@ impl DefaultMoveGen {
                     &RANKS[4]
                 };
 
-                if (self.pinned & passed).into() {
-                    // if the passed pawn is "pinned" along a diagonal/anti-diagonal, then no en
-                    // passant
-                    if ((self.diag_pin | self.anti_pin) & passed).into() {
-                        break 'may_passant;
-                    }
+                // if the passed pawn is "pinned" along a diagonal/anti-diagonal, then no en
+                // passant
+                if ((self.diag_pin | self.anti_pin) & passed).into() {
+                    break 'may_passant;
+                }
+
+                // if we are pinned along the opposite diagonal we're moving in, then no en
+                // passant
+                let dpin = DIAGONALS[pawn.bitscan_lsb() as usize] & (pawn | board.enp_square);
+                let apin = ANTI_DIAGONALS[pawn.bitscan_lsb() as usize] & (pawn | board.enp_square);
+                let dpind = dpin.popcnt() < 2
+                    && (board.get_kings::<false>() & self.diag_pin).into()
+                    && (self.diag_pin & pawn).into();
+
+                let apind = apin.popcnt() < 2
+                    && (board.get_kings::<false>() & self.anti_pin).into()
+                    && (self.anti_pin & pawn).into();
+                if (dpind || apind).into() {
+                    break 'may_passant;
                 }
 
                 // if pawn and passed pawn are the only blockers for a rook/queen attacking the

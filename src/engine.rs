@@ -6,7 +6,7 @@ use crate::{
     moves::{DefaultMoveList, Move, MoveList},
     search::SearchData,
     timestat::TimeStat,
-    transtable::{self, TranspositionTable},
+    transtable::TranspositionTable,
 };
 
 pub struct Engine<MG: MoveGen> {
@@ -26,7 +26,7 @@ impl<MG: MoveGen> Engine<MG> {
             ply_count: 0,
             statis: TimeStat::new(),
             search: SearchData,
-            tt: TranspositionTable::new(1 << 22),
+            tt: TranspositionTable::new(1 << 22).unwrap(),
         }
     }
 
@@ -138,6 +138,9 @@ impl<MG: MoveGen> Engine<MG> {
     }
 
     pub fn set_tt_size(&mut self, n: usize) {
-        self.tt = TranspositionTable::new(n);
+        match TranspositionTable::new(n) {
+            Ok(s) => self.tt = s,
+            Err(_) => println!("Error, TT size must be a power of 2."),
+        };
     }
 }
