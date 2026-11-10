@@ -1,4 +1,3 @@
-use crate::engine::Engine;
 #[cfg(test)]
 use crate::{
     board::{Board, Square},

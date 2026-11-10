@@ -3,6 +3,7 @@ use std::hint::assert_unchecked;
 use crate::{
     bitboard::Bitboard,
     board::{Board, Piece, Player},
+    movegen::MoveGen,
 };
 
 const MATERIALS: [i32; 5] = [100, 300, 300, 500, 900];
@@ -204,8 +205,7 @@ const MG_TABLE: [[i32; 64]; 12] = {
     while p <= u8::from(Piece::King) - 1 {
         let mut sq = 0;
         while sq < 64 {
-            ret[pc as usize][sq as usize] =
-                MG_VALUE[p as usize] + MG_PESTO_TABLE[p as usize][sq as usize];
+            ret[pc as usize][sq] = MG_VALUE[p as usize] + MG_PESTO_TABLE[p as usize][sq];
             ret[pc as usize + 1][sq] = MG_VALUE[p as usize] + MG_PESTO_TABLE[p as usize][56 ^ sq];
 
             sq += 1;
@@ -225,8 +225,7 @@ const EG_TABLE: [[i32; 64]; 12] = {
     while p <= u8::from(Piece::King) - 1 {
         let mut sq = 0;
         while sq < 64 {
-            ret[pc as usize][sq as usize] =
-                EG_VALUE[p as usize] + EG_PESTO_TABLE[p as usize][sq as usize];
+            ret[pc as usize][sq] = EG_VALUE[p as usize] + EG_PESTO_TABLE[p as usize][sq];
             ret[pc as usize + 1][sq] = EG_VALUE[p as usize] + EG_PESTO_TABLE[p as usize][56 ^ sq];
 
             sq += 1;
@@ -238,7 +237,7 @@ const EG_TABLE: [[i32; 64]; 12] = {
     ret
 };
 
-pub fn eval(board: &Board) -> i32 {
+pub fn pesto_eval(board: &Board) -> i32 {
     let mut mg: [i32; 2] = [0, 0];
     let mut eg: [i32; 2] = [0, 0];
     let mut game_phase = 0;
@@ -285,4 +284,11 @@ pub fn eval(board: &Board) -> i32 {
             Player::White => 1,
             Player::Black => -1,
         }
+}
+
+pub fn eval<T: MoveGen>(movegen: &T, board: &Board) -> i32 {
+    let pesto = pesto_eval(board);
+    let mobility = movegen.get_attacks::<false>(board).popcnt() as i32 * 5;
+
+    pesto + mobility
 }

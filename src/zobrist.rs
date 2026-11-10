@@ -1,4 +1,7 @@
-use std::ops::{BitXor, BitXorAssign};
+use std::{
+    hash::{BuildHasher, Hasher},
+    ops::{BitXor, BitXorAssign},
+};
 
 use crate::{
     bitboard::Bitboard,
@@ -85,7 +88,7 @@ const ZOBRIST_LOOKUP: ZobristLookup = {
     ret
 };
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Hash)]
 #[derive_const(PartialEq, Eq, Default)]
 pub struct Zobrist(pub u64);
 
@@ -190,5 +193,35 @@ impl Zobrist {
         if kind != 0 {
             *self ^= ZOBRIST_LOOKUP.castling[off][kind as usize];
         }
+    }
+}
+
+pub struct IdHash(u64);
+
+impl Hasher for IdHash {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        unimplemented!()
+    }
+
+    fn write_u64(&mut self, i: u64) {
+        self.0 = i
+    }
+}
+
+impl IdHash {
+    pub fn new() -> Self {
+        Self(0)
+    }
+}
+
+impl BuildHasher for IdHash {
+    type Hasher = IdHash;
+
+    fn build_hasher(&self) -> Self::Hasher {
+        IdHash::new()
     }
 }

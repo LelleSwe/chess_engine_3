@@ -1,4 +1,4 @@
-use std::marker::PhantomData;
+use std::collections::{HashMap, HashSet};
 
 use crate::{
     board::Board,
@@ -7,6 +7,7 @@ use crate::{
     search::SearchData,
     timestat::TimeStat,
     transtable::TranspositionTable,
+    zobrist::{IdHash, Zobrist},
 };
 
 pub struct Engine<MG: MoveGen> {
@@ -16,6 +17,7 @@ pub struct Engine<MG: MoveGen> {
     pub statis: TimeStat,
     pub search: SearchData,
     pub tt: TranspositionTable,
+    pub repeat: HashSet<Zobrist, IdHash>,
 }
 
 impl<MG: MoveGen> Engine<MG> {
@@ -27,6 +29,7 @@ impl<MG: MoveGen> Engine<MG> {
             statis: TimeStat::new(),
             search: SearchData,
             tt: TranspositionTable::new(1 << 22).unwrap(),
+            repeat: HashSet::with_hasher(IdHash::new()),
         }
     }
 
@@ -50,10 +53,15 @@ impl<MG: MoveGen> Engine<MG> {
         self.boards.push(board);
         self.movegens.push(None);
         self.ply_count += 1;
+
+        if self.repeat.len() > 256 {
+            panic!("game was searched more than 256 deep!")
+        }
     }
 
     pub fn undo_move(&mut self) {
-        self.boards.pop();
+        let hash = unsafe { self.boards.pop().unwrap_unchecked().hash };
+        self.repeat.remove(&hash);
         self.movegens.pop();
         self.ply_count -= 1;
     }

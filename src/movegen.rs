@@ -6,7 +6,7 @@ use crate::{
 
 pub trait MoveGen: Clone {
     fn generate_moves<T: MoveList>(&self, board: &Board, move_list: &mut T);
-    fn get_attacks<const opponent: bool>(&self, board: &Board) -> Bitboard;
+    fn get_attacks<const OPPONENT: bool>(&self, board: &Board) -> Bitboard;
     fn new(board: &Board) -> Self;
     fn in_check(board: &Board) -> bool;
 }

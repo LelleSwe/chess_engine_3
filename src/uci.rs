@@ -146,7 +146,10 @@ pub fn uci() {
                 break;
             }
 
-            "eval" => println!("{}", eval(engine.get_board())),
+            "eval" => println!(
+                "{}",
+                eval(engine.get_movegen().unwrap(), engine.get_board())
+            ),
 
             _ => (),
         }

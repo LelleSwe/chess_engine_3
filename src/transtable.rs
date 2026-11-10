@@ -50,7 +50,7 @@ impl TranspositionTable {
         node_type: NodeType,
     ) {
         let exist = self.get(hash);
-        if !exist.is_some_and(|e| e.depth >= depth) {
+        if !exist.is_some_and(|e| e.depth > depth) {
             let entry = TTEntry {
                 hash,
                 score,
