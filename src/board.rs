@@ -134,13 +134,13 @@ impl Piece {
     }
 }
 
-impl const From<u8> for Piece {
+const impl From<u8> for Piece {
     fn from(value: u8) -> Self {
         unsafe { *(&value as *const u8 as *const Self) }
     }
 }
 
-impl const From<Piece> for u8 {
+const impl From<Piece> for u8 {
     fn from(value: Piece) -> Self {
         unsafe { *(&value as *const Piece as *const Self) }
     }
@@ -302,13 +302,13 @@ impl From<Player> for bool {
     }
 }
 
-impl const From<Bitboard> for Square {
+const impl From<Bitboard> for Square {
     fn from(value: Bitboard) -> Self {
         Self::from(value.bitscan_lsb() as u8)
     }
 }
 
-impl const From<u8> for Square {
+const impl From<u8> for Square {
     fn from(value: u8) -> Self {
         unsafe { *(&value as *const u8 as *const Self) }
     }
@@ -831,6 +831,6 @@ impl Default for Board {
 
 impl Hash for Board {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-        state.write_u64(self.hash.0);
+        state.write_u128(self.hash.0);
     }
 }

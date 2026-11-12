@@ -29,53 +29,53 @@ impl Bitboard {
     }
 }
 
-impl const BitAnd for Bitboard {
+const impl BitAnd for Bitboard {
     type Output = Self;
     fn bitand(self, rhs: Self) -> Self::Output {
         Bitboard::from(self.0 & rhs.0)
     }
 }
 
-impl const BitOr for Bitboard {
+const impl BitOr for Bitboard {
     type Output = Self;
     fn bitor(self, rhs: Self) -> Self::Output {
         Bitboard::from(self.0 | rhs.0)
     }
 }
 
-impl const BitXor for Bitboard {
+const impl BitXor for Bitboard {
     type Output = Self;
     fn bitxor(self, rhs: Self) -> Self::Output {
         Bitboard::from(self.0 ^ rhs.0)
     }
 }
 
-impl const Not for Bitboard {
+const impl Not for Bitboard {
     type Output = Self;
     fn not(self) -> Self::Output {
         Bitboard::from(!self.0)
     }
 }
 
-impl const BitXorAssign for Bitboard {
+const impl BitXorAssign for Bitboard {
     fn bitxor_assign(&mut self, rhs: Self) {
         self.0 ^= rhs.0;
     }
 }
 
-impl const BitAndAssign for Bitboard {
+const impl BitAndAssign for Bitboard {
     fn bitand_assign(&mut self, rhs: Self) {
         self.0 &= rhs.0;
     }
 }
 
-impl const BitOrAssign for Bitboard {
+const impl BitOrAssign for Bitboard {
     fn bitor_assign(&mut self, rhs: Self) {
         self.0 |= rhs.0;
     }
 }
 
-impl const From<u64> for Bitboard {
+const impl From<u64> for Bitboard {
     fn from(value: u64) -> Self {
         Self(value)
     }
@@ -99,7 +99,7 @@ impl From<&Bitboard> for u64 {
     }
 }
 
-impl const From<Square> for Bitboard {
+const impl From<Square> for Bitboard {
     fn from(value: Square) -> Self {
         Bitboard::from(1u64 << value as u64)
     }
@@ -144,13 +144,13 @@ impl Display for Bitboard {
     }
 }
 
-impl const Default for Bitboard {
+const impl Default for Bitboard {
     fn default() -> Self {
         Bitboard::from(0)
     }
 }
 
-impl const From<Bitboard> for bool {
+const impl From<Bitboard> for bool {
     fn from(value: Bitboard) -> Self {
         value.0 != 0
     }

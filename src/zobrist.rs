@@ -1,6 +1,6 @@
 use std::{
     hash::{BuildHasher, Hasher},
-    ops::{BitXor, BitXorAssign},
+    ops::{BitXor, BitXorAssign, Shl},
 };
 
 use crate::{
@@ -26,6 +26,10 @@ const fn next(s: &mut [u64; 2]) -> u64 {
     s[1] = rotl(s1, 37);
 
     res
+}
+
+const fn znext(s: &mut [u64; 2]) -> Zobrist {
+    Zobrist((next(s) as u128).shl(64) | next(s) as u128)
 }
 
 struct ZobristLookup {
@@ -55,7 +59,7 @@ const ZOBRIST_LOOKUP: ZobristLookup = {
         while ps < 6 {
             let mut p = 0;
             while p < 64 {
-                ret.pieces[pss][ps][p] = Zobrist(next(&mut s));
+                ret.pieces[pss][ps][p] = znext(&mut s);
 
                 p += 1;
             }
@@ -68,7 +72,7 @@ const ZOBRIST_LOOKUP: ZobristLookup = {
 
     let mut e = 0;
     while e < 8 {
-        ret.enp_file[e] = Zobrist(next(&mut s));
+        ret.enp_file[e] = znext(&mut s);
 
         e += 1;
     }
@@ -76,30 +80,30 @@ const ZOBRIST_LOOKUP: ZobristLookup = {
     let mut cs = 0;
     while cs < 2 {
         ret.castling[cs][0] = Zobrist::default();
-        ret.castling[cs][1] = Zobrist(next(&mut s));
-        ret.castling[cs][2] = Zobrist(next(&mut s));
+        ret.castling[cs][1] = znext(&mut s);
+        ret.castling[cs][2] = znext(&mut s);
         ret.castling[cs][3] = ret.castling[cs][1] ^ ret.castling[cs][2];
 
         cs += 1;
     }
 
-    ret.to_play = Zobrist(next(&mut s));
+    ret.to_play = znext(&mut s);
 
     ret
 };
 
 #[derive(Debug, Clone, Copy, Hash)]
 #[derive_const(PartialEq, Eq, Default)]
-pub struct Zobrist(pub u64);
+pub struct Zobrist(pub u128);
 
-impl const BitXor for Zobrist {
+const impl BitXor for Zobrist {
     type Output = Self;
     fn bitxor(self, rhs: Self) -> Self::Output {
         Self(self.0 ^ rhs.0)
     }
 }
 
-impl const BitXorAssign for Zobrist {
+const impl BitXorAssign for Zobrist {
     fn bitxor_assign(&mut self, rhs: Self) {
         self.0 ^= rhs.0
     }
@@ -196,18 +200,22 @@ impl Zobrist {
     }
 }
 
-pub struct IdHash(u64);
+pub struct IdHash(u128);
 
 impl Hasher for IdHash {
     fn finish(&self) -> u64 {
-        self.0
+        self.0 as u64
     }
 
     fn write(&mut self, bytes: &[u8]) {
         unimplemented!()
     }
 
-    fn write_u64(&mut self, i: u64) {
+    // fn write_u64(&mut self, i: u64) {
+    //     self.0 = i
+    // }
+
+    fn write_u128(&mut self, i: u128) {
         self.0 = i
     }
 }

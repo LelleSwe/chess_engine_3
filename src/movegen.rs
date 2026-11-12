@@ -1,6 +1,7 @@
 use crate::{
     bitboard::Bitboard,
     board::{ANTI_DIAGONALS, Board, Castle, DIAGONALS, FILES, Piece, Player, RANKS, Square},
+    engine::{self, Engine},
     moves::{Move, MoveList},
 };
 
@@ -1008,6 +1009,9 @@ impl MoveGen for DefaultMoveGen {
     fn in_check(board: &Board) -> bool {
         let king = board.get_kings::<false>();
         let king_pos = king.bitscan_lsb() as usize;
+        if king_pos == 64 {
+            eprintln!("{}", board);
+        }
 
         // pawns
         let opp_pawn = board.get_pawns::<true>();

@@ -9,6 +9,7 @@ use crate::{
 
 pub fn uci() {
     let mut engine: Engine<DefaultMoveGen> = Engine::new();
+    let mut best_move = Move::null();
 
     let inp = stdin();
     loop {
@@ -96,8 +97,9 @@ pub fn uci() {
                         _ => Ok(()),
                     };
                 }
-                let best_move = engine.search();
-                println!("bestmove {}", best_move);
+                let best = engine.search();
+                println!("bestmove {}", best);
+                best_move = best;
             }
 
             "perft" => {
@@ -146,10 +148,17 @@ pub fn uci() {
                 break;
             }
 
-            "eval" => println!(
-                "{}",
-                eval(engine.get_movegen().unwrap(), engine.get_board())
-            ),
+            "eval" => {
+                engine.ensure_movegen();
+                println!(
+                    "{}",
+                    eval(engine.get_movegen().unwrap(), engine.get_board())
+                )
+            }
+
+            "makebest" => {
+                engine.make_move(best_move);
+            }
 
             _ => (),
         }

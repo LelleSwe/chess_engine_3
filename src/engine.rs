@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use crate::{
     board::Board,
@@ -37,6 +37,7 @@ impl<MG: MoveGen> Engine<MG> {
         self.boards.clear();
         self.movegens.clear();
         self.ply_count = 0;
+        self.repeat.clear();
     }
 
     pub fn set_board(&mut self, board: Board) {
@@ -74,10 +75,7 @@ impl<MG: MoveGen> Engine<MG> {
     }
 
     pub fn get_movegen(&self) -> Option<&MG> {
-        match self.movegens.get(self.ply_count).unwrap() {
-            None => None,
-            Some(s) => Some(s),
-        }
+        self.movegens.get(self.ply_count).unwrap().as_ref()
     }
 
     pub fn get_board(&self) -> &Board {
