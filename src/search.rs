@@ -64,32 +64,12 @@ impl<MG: MoveGen> Engine<MG> {
     }
 
     pub fn alpha_beta(&mut self, mut alpha: i32, beta: i32, mut depth: i32) -> i32 {
-        // if self.get_board().hash.0 == 119381162042664387486575476619514324347 {
-        //     eprintln!("brooooo\n{}", self.get_board());
-        // }
-        if self.get_board().hash.0 == 55037136652283196825729032456447787952 {
-            eprintln!("brooooo2\n{}", self.get_board());
-            eprintln!("{}", self.get_board().enp_square);
-        }
-
         // 3-fold repetition detection
         if self.repeat.contains(&self.get_board().hash) {
             return 0;
         }
         self.repeat.insert(self.get_board().hash);
 
-        // let in_check = match catch_unwind(AssertUnwindSafe(|| {
-        //     DefaultMoveGen::in_check(self.get_board())
-        // })) {
-        //     Ok(s) => s,
-        //     Err(_) => {
-        //         for b in &self.boards {
-        //             // dbg!(b);
-        //             eprintln!("{}", b);
-        //         }
-        //         panic!()
-        //     }
-        // };
         let in_check = DefaultMoveGen::in_check(self.get_board());
         if in_check {
             depth += 1;
@@ -117,21 +97,9 @@ impl<MG: MoveGen> Engine<MG> {
                     return entry.score;
                 }
 
-                // eprintln!(
-                //     "{}, {}, {}, {}",
-                //     entry.hash.0, entry.score, entry.depth, entry.best_move
-                // );
-
                 // seemingly loses elo?
                 best_move = entry.best_move;
                 debug_assert_ne!(best_move, Move::null());
-                if self.get_board().hash.0 == 55037136652283196825729032456447787952 {
-                    eprintln!("brooooo4\n{}", self.get_board());
-                    eprintln!("best move {}", best_move);
-                    self.make_move(best_move);
-                    eprintln!("brooooo\n{}", self.get_board());
-                    panic!();
-                }
                 self.make_move(best_move);
                 let score = Self::negate_score(self.alpha_beta(-beta, -alpha, depth - 1));
                 self.undo_move();
@@ -161,47 +129,13 @@ impl<MG: MoveGen> Engine<MG> {
             movegen.generate_moves(board, &mut move_list);
         }
 
-        '_wth: {
-            let mut legal = false;
-            if best_move == Move::null() {
-                legal = true;
-            }
-            for mov in move_list.iter() {
-                if *mov == best_move {
-                    legal = true;
-                }
-            }
-            if !(legal) {
-                eprintln!("uh oh stinky, {}", best_move);
-                eprintln!("{}", move_list);
-                eprintln!("{}", &self.get_board());
-                let hash = self.get_board().hash;
-                eprintln!(
-                    "zobrists? {} {}",
-                    hash.0,
-                    self.tt.get(hash).map(|f| f.hash.0).unwrap_or(0)
-                );
-                panic!();
-            }
-        }
-
-        if self.get_board().hash.0 == 55037136652283196825729032456447787952 {
-            eprintln!("brooooo6\n{}", move_list);
-        }
         for mov in move_list.iter() {
-            if *mov == Move::null() {
-                eprintln!("null move in move list??");
-            }
             if *mov == best_move {
                 continue;
             }
             self.make_move(*mov);
             let score = Self::negate_score(self.alpha_beta(-beta, -alpha, depth - 1));
             self.undo_move();
-            // eprintln!(
-            //     "trying move {}, score {}, alpha {}, beta {}, depth {}",
-            //     mov, score, alpha, beta, depth
-            // );
 
             if score > best_score {
                 best_score = score;
@@ -209,10 +143,6 @@ impl<MG: MoveGen> Engine<MG> {
                 if score > alpha {
                     alpha = score;
                     if score > beta {
-                        if self.get_board().hash.0 == 55037136652283196825729032456447787952 {
-                            eprintln!("brooooo5\n{}", self.get_board());
-                            eprintln!("best move {}", best_move);
-                        }
                         self.tt.set(
                             self.get_board().hash,
                             best_score,

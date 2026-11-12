@@ -456,6 +456,8 @@ impl Board {
         let pc = self.get_piece(from_bb);
         let capture = self.get_piece(to_bb);
 
+        // if previous en passant square, remove that shit
+        self.hash.flip_enp(self.enp_square);
         // en passant
         if pc == Piece::Pawn && to_bb & self.enp_square != Bitboard::from(0) {
             match self.player {
@@ -499,6 +501,8 @@ impl Board {
                 }
             }
         }
+        // if current en passant square, add that shit
+        self.hash.flip_enp(self.enp_square);
 
         // capture
         if capture != Piece::NoPiece {

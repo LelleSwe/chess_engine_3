@@ -198,6 +198,12 @@ impl Zobrist {
             *self ^= ZOBRIST_LOOKUP.castling[off][kind as usize];
         }
     }
+
+    pub fn flip_enp(&mut self, piece: Bitboard) {
+        if piece.0 != 0 {
+            *self ^= ZOBRIST_LOOKUP.enp_file[piece.bitscan_lsb() as usize % 8];
+        }
+    }
 }
 
 pub struct IdHash(u128);
