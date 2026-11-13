@@ -1,3 +1,4 @@
+use core::ops::FnMut;
 use std::cmp::Ordering;
 use std::fmt::Debug;
 use std::mem::MaybeUninit;
@@ -52,6 +53,14 @@ impl<T: Ord, const N: usize> ArrayVec<T, N> {
         let elem = &self.data[idx];
         elem
     }
+    pub fn get_borrow_mut<'a>(&'a mut self, idx: usize) -> &'a mut T {
+        if idx >= self.size {
+            panic!("Tried to get at illegal index in ArrayVec!");
+        }
+
+        let elem = &mut self.data[idx];
+        elem
+    }
 
     pub fn last(&self) -> T {
         if self.size == 0 {
@@ -74,8 +83,34 @@ impl<T: Ord, const N: usize> ArrayVec<T, N> {
         self.size
     }
 
+    pub fn clear(&mut self) {
+        self.size = 0;
+    }
+
     pub fn sort_unstable(&mut self) {
         self.data[..self.size].sort_unstable();
+    }
+
+    pub fn sort_unstable_by<F>(&mut self, cmp: F)
+    where
+        F: FnMut(&T, &T) -> Ordering,
+    {
+        self.data[..self.size].sort_unstable_by(cmp);
+    }
+
+    pub fn sort_unstable_by_key<K, F>(&mut self, cmp: F)
+    where
+        F: FnMut(&T) -> K,
+        K: Ord,
+    {
+        self.data[..self.size].sort_unstable_by_key(cmp);
+    }
+
+    pub fn iter(&self) -> ArrayVecIter<'_, T, N> {
+        ArrayVecIter {
+            arr: &self,
+            index: 0,
+        }
     }
 }
 
@@ -136,5 +171,23 @@ impl<T: PartialOrd, const N: usize> Ord for ArrayVec<T, N> {
             }
         }
         Ordering::Equal
+    }
+}
+
+pub struct ArrayVecIter<'a, T, const N: usize> {
+    arr: &'a ArrayVec<T, N>,
+    index: usize,
+}
+
+impl<'a, T: Ord, const N: usize> Iterator for ArrayVecIter<'a, T, N> {
+    type Item = &'a T;
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.index >= self.arr.size() {
+            return None;
+        }
+
+        let ret = self.arr.get_borrow(self.index);
+        self.index += 1;
+        Some(ret)
     }
 }

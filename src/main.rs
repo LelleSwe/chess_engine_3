@@ -16,6 +16,7 @@ pub mod engine;
 pub mod eval;
 pub mod movegen;
 pub mod moves;
+pub mod mvvlvabfhh;
 pub mod search;
 pub mod tests;
 pub mod timestat;

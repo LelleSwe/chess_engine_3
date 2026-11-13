@@ -1,7 +1,6 @@
 use crate::{
     bitboard::Bitboard,
     board::{ANTI_DIAGONALS, Board, Castle, DIAGONALS, FILES, Piece, Player, RANKS, Square},
-    engine::{self, Engine},
     moves::{Move, MoveList},
 };
 
@@ -10,6 +9,8 @@ pub trait MoveGen: Clone {
     fn get_attacks<const OPPONENT: bool>(&self, board: &Board) -> Bitboard;
     fn new(board: &Board) -> Self;
     fn in_check(board: &Board) -> bool;
+    fn generate_captures<T: MoveList>(&self, board: &Board, move_list: &mut T);
+    fn generate_quiets<T: MoveList>(&self, board: &Board, move_list: &mut T);
 }
 
 #[derive(Clone, Copy)]
@@ -569,6 +570,7 @@ impl DefaultMoveGen {
         &self,
         board: &Board,
         move_list: &mut T,
+        mask: Bitboard,
     ) {
         // if more than 2 checkers, then only king moves legal
         if self.checkcnt >= 2 {
@@ -591,7 +593,7 @@ impl DefaultMoveGen {
             if self.checkcnt != 0 {
                 goto &= self.checkers | self.checkslide;
             }
-            for to in goto {
+            for to in goto & mask {
                 let mov = Move::new(Square::from(rook), Square::from(to));
                 move_list.push(mov);
             }
@@ -618,6 +620,7 @@ impl DefaultMoveGen {
         &self,
         board: &Board,
         move_list: &mut T,
+        mask: Bitboard,
     ) {
         // if more than 2 checkers, then only king moves legal
         if self.checkcnt >= 2 {
@@ -640,7 +643,7 @@ impl DefaultMoveGen {
             if self.checkcnt != 0 {
                 goto &= self.checkers | self.checkslide;
             }
-            for to in goto {
+            for to in goto & mask {
                 let mov = Move::new(Square::from(bishop), Square::from(to));
                 move_list.push(mov);
             }
@@ -672,6 +675,7 @@ impl DefaultMoveGen {
         &self,
         board: &Board,
         move_list: &mut T,
+        mask: Bitboard,
     ) {
         // if more than 2 checkers, then only king moves legal
         if self.checkcnt >= 2 {
@@ -699,7 +703,7 @@ impl DefaultMoveGen {
             if self.checkcnt != 0 {
                 goto &= self.checkers | self.checkslide;
             }
-            for to in goto {
+            for to in goto & mask {
                 let mov = Move::new(Square::from(queen), Square::from(to));
                 move_list.push(mov);
             }
@@ -718,6 +722,7 @@ impl DefaultMoveGen {
         &self,
         board: &Board,
         move_list: &mut T,
+        mask: Bitboard,
     ) {
         // if more than 2 checkers, then only king moves legal
         if self.checkcnt >= 2 {
@@ -736,7 +741,7 @@ impl DefaultMoveGen {
                 goto &= self.checkers | self.checkslide;
             }
 
-            for to in goto {
+            for to in goto & mask {
                 let mov = Move::new(knight.into(), to.into());
                 move_list.push(mov);
             }
@@ -755,6 +760,172 @@ impl DefaultMoveGen {
         ret.into()
     }
 
+    pub fn pawn_quiets<T: MoveList, const pseudolegal: bool>(
+        &self,
+        board: &Board,
+        move_list: &mut T,
+    ) {
+        // if more than 2 checkers, then only king moves legal
+        if self.checkcnt >= 2 {
+            return;
+        }
+        let pushes = if board.player.into() {
+            &BLACK_PAWN_PUSHES
+        } else {
+            &WHITE_PAWN_PUSHES
+        };
+        let rank_prom = if board.player.into() {
+            &RANKS[1]
+        } else {
+            &RANKS[6]
+        };
+        let promote_push = |move_list: &mut T, from, to| {
+            move_list.push(Move::newp(from, to, Piece::Queen));
+            move_list.push(Move::newp(from, to, Piece::Rook));
+            move_list.push(Move::newp(from, to, Piece::Knight));
+            move_list.push(Move::newp(from, to, Piece::Bishop));
+        };
+        let mask = if self.checkcnt != 0 {
+            self.checkers | self.checkslide
+        } else {
+            Bitboard::full()
+        };
+        let get_mask = |lookup: &[Bitboard; 64], pos| {
+            self.pin_mask(
+                pos,
+                lookup[pos.bitscan_lsb() as usize] & !board.get_combineds::<false>(),
+            ) & mask
+        };
+        for pawn in board.get_pawns::<false>() {
+            for push in get_mask(pushes, pawn) & !board.get_combineds::<true>() {
+                let between_rank = if board.player.into() {
+                    &RANKS[5]
+                } else {
+                    &RANKS[2]
+                };
+                if i32::abs((push.bitscan_lsb() as i32) - (pawn.bitscan_lsb() as i32)) == 16
+                    && (*between_rank & FILES[(pawn.bitscan_lsb() % 8) as usize] & board.get_all())
+                        != Bitboard(0)
+                {
+                    continue;
+                }
+                if pawn & *rank_prom != Bitboard(0) {
+                    promote_push(move_list, pawn.into(), push.into())
+                } else {
+                    let mov = Move::new(pawn.into(), push.into());
+                    move_list.push(mov);
+                }
+            }
+        }
+    }
+
+    fn pawn_captures<T: MoveList, const pseudolegal: bool>(
+        &self,
+        board: &Board,
+        move_list: &mut T,
+    ) {
+        // if more than 2 checkers, then only king moves legal
+        if self.checkcnt >= 2 {
+            return;
+        }
+        let rank_prom = if board.player.into() {
+            &RANKS[1]
+        } else {
+            &RANKS[6]
+        };
+        let promote_push = |move_list: &mut T, from, to| {
+            move_list.push(Move::newp(from, to, Piece::Queen));
+            move_list.push(Move::newp(from, to, Piece::Rook));
+            move_list.push(Move::newp(from, to, Piece::Knight));
+            move_list.push(Move::newp(from, to, Piece::Bishop));
+        };
+        let mask = if self.checkcnt != 0 {
+            self.checkers | self.checkslide
+        } else {
+            Bitboard::full()
+        };
+        let get_mask = |lookup: &[Bitboard; 64], pos| {
+            self.pin_mask(
+                pos,
+                lookup[pos.bitscan_lsb() as usize] & !board.get_combineds::<false>(),
+            ) & mask
+        };
+        let attacks = if board.player.into() {
+            &BLACK_PAWN_ATTACKS
+        } else {
+            &WHITE_PAWN_ATTACKS
+        };
+        for pawn in board.get_pawns::<false>() {
+            for attack in get_mask(attacks, pawn) & board.get_combineds::<true>() {
+                if pawn & *rank_prom != Bitboard(0) {
+                    promote_push(move_list, pawn.into(), attack.into())
+                } else {
+                    let mov = Move::new(pawn.into(), attack.into());
+                    move_list.push(mov);
+                }
+            }
+            // en passant pins are holy complicated
+            'may_passant: {
+                // if no en passant, then no en passant
+                if attacks[pawn.bitscan_lsb() as usize] & board.enp_square == Bitboard(0) {
+                    break 'may_passant;
+                }
+                // if pawn is pinned filewise, no en passant
+                if (pawn & self.file_pin).into() {
+                    break 'may_passant;
+                }
+                let passed = if board.player.into() {
+                    (board.enp_square.get() << 8).into()
+                } else {
+                    (board.enp_square.get() >> 8).into()
+                };
+                // if checked and enp not blocking, then no en passant
+                if mask & (board.enp_square | passed) == Bitboard(0) {
+                    break 'may_passant;
+                }
+                let rank = if board.player.into() {
+                    &RANKS[3]
+                } else {
+                    &RANKS[4]
+                };
+
+                // if the passed pawn is "pinned" along a diagonal/anti-diagonal, then no en
+                // passant
+                if ((self.diag_pin | self.anti_pin) & passed).into() {
+                    break 'may_passant;
+                }
+
+                // if we are pinned along the opposite diagonal we're moving in, then no en
+                // passant
+                let dpin = DIAGONALS[pawn.bitscan_lsb() as usize] & (pawn | board.enp_square);
+                let apin = ANTI_DIAGONALS[pawn.bitscan_lsb() as usize] & (pawn | board.enp_square);
+                let dpind = dpin.popcnt() < 2
+                    && (board.get_kings::<false>() & self.diag_pin).into()
+                    && (self.diag_pin & pawn).into();
+
+                let apind = apin.popcnt() < 2
+                    && (board.get_kings::<false>() & self.anti_pin).into()
+                    && (self.anti_pin & pawn).into();
+                if (dpind || apind).into() {
+                    break 'may_passant;
+                }
+
+                // if pawn and passed pawn are the only blockers for a rook/queen attacking the
+                // king along a rank, then even though not a pin still not legal because pin-like behaviour.
+                let cleared = board.get_all() & !passed & !pawn;
+                let king = board.get_kings::<false>();
+                for rook in (board.get_rooks::<true>() | board.get_queens::<true>()) & *rank {
+                    let att = Self::hyperbola_either::<'r'>(cleared, rook, *rank);
+                    if (att & king).into() {
+                        break 'may_passant;
+                    }
+                }
+
+                let mov = Move::new(pawn.into(), board.enp_square.into());
+                move_list.push(mov);
+            }
+        }
+    }
     pub fn pawn_moves<T: MoveList, const pseudolegal: bool>(
         &self,
         board: &Board,
@@ -954,10 +1125,11 @@ impl DefaultMoveGen {
         &self,
         board: &Board,
         move_list: &mut T,
+        mask: Bitboard,
     ) {
         let king = board.get_kings::<false>().bitscan_lsb() as u8;
         let att = KING_ATTACKS[king as usize] & !self.threatened & !board.get_combineds::<false>();
-        for to in att {
+        for to in att & mask {
             let mov = Move::new(king.into(), to.into());
             move_list.push(mov);
         }
@@ -967,12 +1139,14 @@ impl DefaultMoveGen {
 impl MoveGen for DefaultMoveGen {
     fn generate_moves<T: MoveList>(&self, board: &Board, move_list: &mut T) {
         self.pawn_moves::<T, false>(board, move_list);
-        self.rook_moves::<T, false>(board, move_list);
-        self.knight_moves::<T, false>(board, move_list);
-        self.king_moves::<T, false>(board, move_list);
-        self.queen_moves::<T, false>(board, move_list);
-        self.bishop_moves::<T, false>(board, move_list);
+        self.rook_moves::<T, false>(board, move_list, Bitboard::full());
+        self.knight_moves::<T, false>(board, move_list, Bitboard::full());
+        self.king_moves::<T, false>(board, move_list, Bitboard::full());
+        self.queen_moves::<T, false>(board, move_list, Bitboard::full());
+        self.bishop_moves::<T, false>(board, move_list, Bitboard::full());
         self.castle_moves::<T, false>(board, move_list);
+        // self.genereate_captures(board, move_list);
+        // self.genereate_quiets(board, move_list);
     }
     fn get_attacks<const opponent: bool>(&self, board: &Board) -> Bitboard {
         let mut ret = Bitboard(0);
@@ -1053,5 +1227,25 @@ impl MoveGen for DefaultMoveGen {
         }
 
         false
+    }
+
+    fn generate_captures<T: MoveList>(&self, board: &Board, move_list: &mut T) {
+        let mask = board.get_combineds::<true>();
+        self.pawn_captures::<T, false>(board, move_list);
+        self.rook_moves::<T, false>(board, move_list, mask);
+        self.knight_moves::<T, false>(board, move_list, mask);
+        self.king_moves::<T, false>(board, move_list, mask);
+        self.queen_moves::<T, false>(board, move_list, mask);
+        self.bishop_moves::<T, false>(board, move_list, mask);
+    }
+    fn generate_quiets<T: MoveList>(&self, board: &Board, move_list: &mut T) {
+        let mask = (!board.get_combineds::<true>()) & Bitboard::full();
+        self.pawn_quiets::<T, false>(board, move_list);
+        self.rook_moves::<T, false>(board, move_list, mask);
+        self.knight_moves::<T, false>(board, move_list, mask);
+        self.king_moves::<T, false>(board, move_list, mask);
+        self.queen_moves::<T, false>(board, move_list, mask);
+        self.bishop_moves::<T, false>(board, move_list, mask);
+        self.castle_moves::<T, false>(board, move_list);
     }
 }

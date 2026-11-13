@@ -1,3 +1,4 @@
+use core::iter::Iterator;
 use std::fmt::Display;
 
 use crate::{
@@ -91,11 +92,10 @@ pub trait MoveList {
     fn pop(&mut self) -> Move;
     fn last(&self) -> Move;
     fn drop(&mut self);
-    fn new() -> Self;
     fn len(&self) -> usize;
 }
 
-#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct DefaultMoveList {
     pub arr: ArrayVec<Move, 256>,
 }
@@ -115,11 +115,6 @@ impl MoveList for DefaultMoveList {
     }
     fn drop(&mut self) {
         self.arr.drop();
-    }
-    fn new() -> Self {
-        Self {
-            arr: ArrayVec::new(),
-        }
     }
 
     fn len(&self) -> usize {
@@ -145,6 +140,12 @@ impl DefaultMoveList {
             bb |= mov.to_sq().into();
         }
         bb
+    }
+
+    pub fn new() -> Self {
+        Self {
+            arr: ArrayVec::new(),
+        }
     }
 }
 

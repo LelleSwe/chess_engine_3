@@ -3,23 +3,24 @@ use crate::{
     eval::eval,
     movegen::{DefaultMoveGen, MoveGen},
     moves::{DefaultMoveList, Move, MoveList},
+    mvvlvabfhh::{BFHHData, MVVLVAMoveList},
     transtable::NodeType,
 };
 
 pub const CHECKMATE: i32 = -100_000;
 const MOVESCORES: bool = false;
 
-pub struct SearchData;
+pub struct SearchData {
+    pub hhbf: BFHHData,
+}
 
 impl<MG: MoveGen> Engine<MG> {
     pub fn search(&mut self) -> Move {
         self.ensure_movegen();
-        let movegen = self.movegens.get(self.ply_count).unwrap().as_ref().unwrap();
-        let board = self.boards.get(self.ply_count).unwrap();
-        self.statis.calc_deadlines(board.player);
-
-        let mut move_list = DefaultMoveList::new();
-        movegen.generate_moves(board, &mut move_list);
+        {
+            let board = self.boards.get(self.ply_count).unwrap();
+            self.statis.calc_deadlines(board.player);
+        }
 
         let mut depth = self.statis.search_depth.unwrap_or(1) as i32;
         let mut best_move = Move::null();
@@ -28,8 +29,29 @@ impl<MG: MoveGen> Engine<MG> {
             let mut best_score = CHECKMATE;
             self.statis.set_depth(depth);
             self.statis.set_best_score(0);
-            if MOVESCORES {
-                eprintln!("[{}:{}] {}", file!(), line!(), &move_list);
+            let move_list = MVVLVAMoveList::new(self.get_board(), self.get_movegen().unwrap());
+            for mov in move_list.iter() {
+                self.make_move(*mov);
+                let score = Self::negate_score(self.alpha_beta(CHECKMATE, -best_score, depth - 1));
+                self.undo_move();
+                if MOVESCORES {
+                    eprintln!(
+                        "move: {}, score: {}, best before: {}",
+                        mov, score, best_score
+                    );
+                }
+
+                if score > best_score {
+                    // alpha = best_score;
+                    best_score = score;
+                    self.statis.set_best_score(score);
+                    best_move = *mov;
+                }
+            }
+            let mut move_list = DefaultMoveList::new();
+            {
+                let movegen = self.movegens.get(self.ply_count).unwrap().as_ref().unwrap();
+                movegen.generate_quiets(self.get_board(), &mut move_list);
             }
             for mov in move_list.iter() {
                 self.make_move(*mov);
@@ -122,13 +144,40 @@ impl<MG: MoveGen> Engine<MG> {
             }
         }
 
+        let move_list = MVVLVAMoveList::new(self.get_board(), self.get_movegen().unwrap());
+        for mov in move_list.iter() {
+            if *mov == best_move {
+                continue;
+            }
+            self.make_move(*mov);
+            let score = Self::negate_score(self.alpha_beta(-beta, -alpha, depth - 1));
+            self.undo_move();
+
+            if score > best_score {
+                best_score = score;
+                best_move = *mov;
+                if score > alpha {
+                    alpha = score;
+                    if score > beta {
+                        self.tt.set(
+                            self.get_board().hash,
+                            best_score,
+                            depth as i16,
+                            best_move,
+                            NodeType::Beta,
+                        );
+                        return score;
+                    }
+                }
+            }
+        }
+
         let mut move_list = DefaultMoveList::new();
         {
             let movegen = self.get_movegen().unwrap();
             let board = self.get_board();
-            movegen.generate_moves(board, &mut move_list);
+            movegen.generate_quiets(board, &mut move_list);
         }
-
         for mov in move_list.iter() {
             if *mov == best_move {
                 continue;

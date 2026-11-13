@@ -1,9 +1,11 @@
+use crate::bitboard::Bitboard;
 #[cfg(test)]
 use crate::{
     board::{Board, Square},
     movegen::{DefaultMoveGen, HYPQUINMASKS, MoveGen},
     moves::{DefaultMoveList, Move, MoveList},
 };
+const FULL: Bitboard = Bitboard::full();
 
 #[test]
 pub fn pawn_push_white() {
@@ -69,7 +71,7 @@ pub fn rook_attack() {
     let board = Board::from_fen("K3k3/6B1/8/1P2R1q1/8/4p3/4P3/8 w - - 0 1");
     let mut move_list = DefaultMoveList::new();
     let movegen = DefaultMoveGen::new(&board);
-    movegen.rook_moves::<DefaultMoveList, false>(&board, &mut move_list);
+    movegen.rook_moves::<DefaultMoveList, false>(&board, &mut move_list, FULL);
 
     assert_eq!(9, move_list.len());
 }
@@ -79,7 +81,7 @@ pub fn rook_pinned() {
     let board = Board::from_fen("4k3/6B1/8/1K2R2q/8/4p3/4P3/8 w - - 0 1");
     let mut move_list = DefaultMoveList::new();
     let movegen = DefaultMoveGen::new(&board);
-    movegen.rook_moves::<DefaultMoveList, false>(&board, &mut move_list);
+    movegen.rook_moves::<DefaultMoveList, false>(&board, &mut move_list, FULL);
 
     assert_eq!(5, move_list.len());
 }
@@ -90,7 +92,7 @@ pub fn rook_king_checked() {
     let mut move_list = DefaultMoveList::new();
     let movegen = DefaultMoveGen::new(&board);
 
-    movegen.rook_moves::<DefaultMoveList, false>(&board, &mut move_list);
+    movegen.rook_moves::<DefaultMoveList, false>(&board, &mut move_list, FULL);
     assert_eq!(1, move_list.len());
     assert_eq!(Move::new(Square::G5, Square::E5), move_list.pop());
 }
@@ -107,7 +109,7 @@ pub fn rook_king_checked_block() {
     let board = Board::from_fen("4k3/6B1/8/1K2q3/8/2R1p1p1/4P3/8 w - - 0 1");
     let mut move_list = DefaultMoveList::new();
     let movegen = DefaultMoveGen::new(&board);
-    movegen.rook_moves::<DefaultMoveList, false>(&board, &mut move_list);
+    movegen.rook_moves::<DefaultMoveList, false>(&board, &mut move_list, FULL);
 
     assert_eq!(1, move_list.len());
     assert_eq!(Move::new(Square::C3, Square::C5), move_list.pop());
@@ -130,7 +132,7 @@ pub fn bishop_move_diag() {
     let mut move_list = DefaultMoveList::new();
     let movegen = DefaultMoveGen::new(&board);
 
-    movegen.bishop_moves::<DefaultMoveList, false>(&board, &mut move_list);
+    movegen.bishop_moves::<DefaultMoveList, false>(&board, &mut move_list, FULL);
     assert_eq!(5, move_list.len());
 }
 
@@ -150,7 +152,7 @@ pub fn king_miss_legal_case() {
     let mut move_list = DefaultMoveList::new();
     let movegen = DefaultMoveGen::new(&board);
 
-    movegen.king_moves::<DefaultMoveList, false>(&board, &mut move_list);
+    movegen.king_moves::<DefaultMoveList, false>(&board, &mut move_list, FULL);
     assert_eq!(4, move_list.len());
 }
 
