@@ -3,7 +3,7 @@ use crate::{
     eval::eval,
     movegen::{DefaultMoveGen, MoveGen},
     moves::{DefaultMoveList, Move, MoveList},
-    mvvlvabfhh::{BFHHData, MVVLVAMoveList},
+    mvvlvabfhh::{BFHHData, BFHHMoveList, MVVLVAMoveList},
     transtable::NodeType,
 };
 
@@ -48,13 +48,13 @@ impl<MG: MoveGen> Engine<MG> {
                     best_move = *mov;
                 }
             }
-            let mut move_list = DefaultMoveList::new();
-            {
-                let movegen = self.movegens.get(self.ply_count).unwrap().as_ref().unwrap();
-                movegen.generate_quiets(self.get_board(), &mut move_list);
-            }
+            let move_list = BFHHMoveList::new(
+                self.get_board(),
+                self.get_movegen().unwrap(),
+                &self.search.hhbf,
+            );
             for mov in move_list.iter() {
-                self.make_move(*mov);
+                self.make_move(mov);
                 let score = Self::negate_score(self.alpha_beta(CHECKMATE, -best_score, depth - 1));
                 self.undo_move();
                 if MOVESCORES {
@@ -68,7 +68,7 @@ impl<MG: MoveGen> Engine<MG> {
                     // alpha = best_score;
                     best_score = score;
                     self.statis.set_best_score(score);
-                    best_move = *mov;
+                    best_move = mov;
                 }
             }
 
@@ -172,23 +172,22 @@ impl<MG: MoveGen> Engine<MG> {
             }
         }
 
-        let mut move_list = DefaultMoveList::new();
-        {
-            let movegen = self.get_movegen().unwrap();
-            let board = self.get_board();
-            movegen.generate_quiets(board, &mut move_list);
-        }
+        let move_list = BFHHMoveList::new(
+            self.get_board(),
+            self.get_movegen().unwrap(),
+            &self.search.hhbf,
+        );
         for mov in move_list.iter() {
-            if *mov == best_move {
+            if mov == best_move {
                 continue;
             }
-            self.make_move(*mov);
+            self.make_move(mov);
             let score = Self::negate_score(self.alpha_beta(-beta, -alpha, depth - 1));
             self.undo_move();
 
             if score > best_score {
                 best_score = score;
-                best_move = *mov;
+                best_move = mov;
                 if score > alpha {
                     alpha = score;
                     if score > beta {
@@ -199,20 +198,18 @@ impl<MG: MoveGen> Engine<MG> {
                             best_move,
                             NodeType::Beta,
                         );
+                        self.search.hhbf.incr_hh(mov, self.get_board().player);
                         return score;
                     }
+                } else {
+                    self.search.hhbf.incr_bf(mov, self.get_board().player);
                 }
+            } else {
+                self.search.hhbf.incr_bf(mov, self.get_board().player);
             }
         }
 
         if best_score == CHECKMATE && !in_check {
-            if move_list.len() != 0 {
-                eprintln!("[{}:{}] {}", file!(), line!(), &move_list);
-                panic!(
-                    "we somehow got legal moves and are not in check, but our score clearly thinks we are actively mated\n{}",
-                    self.get_board()
-                );
-            }
             best_score = 0
         }
 

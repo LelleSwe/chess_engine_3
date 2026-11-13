@@ -126,7 +126,7 @@ pub struct BFHHMoveListIter<'a> {
 }
 
 impl<'a> Iterator for BFHHMoveListIter<'a> {
-    type Item = &'a Move;
+    type Item = Move;
     fn next(&mut self) -> Option<Self::Item> {
         if self.index >= self.data.arr.size() {
             return None;
@@ -134,18 +134,18 @@ impl<'a> Iterator for BFHHMoveListIter<'a> {
 
         let ret = self.data.arr.get_borrow(self.index);
         self.index += 1;
-        Some(ret)
+        Some(*ret)
     }
 }
 impl BFHHMoveList {
-    pub fn new<MG: MoveGen>(board: &Board, movegen: &MG, bfhh: &BFHHData, player: Player) -> Self {
+    pub fn new<MG: MoveGen>(board: &Board, movegen: &MG, bfhh: &BFHHData) -> Self {
         let mut ret = Self {
             arr: ArrayVec::new(),
         };
         movegen.generate_quiets(board, &mut ret);
 
         ret.arr
-            .sort_unstable_by_key(|&mov| -bfhh.score(mov, player));
+            .sort_unstable_by_key(|&mov| -bfhh.score(mov, board.player));
         ret
     }
 
