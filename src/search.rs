@@ -2,7 +2,7 @@ use crate::{
     engine::Engine,
     eval::eval,
     movegen::{DefaultMoveGen, MoveGen},
-    moves::{DefaultMoveList, Move, MoveList},
+    moves::Move,
     mvvlvabfhh::{BFHHData, BFHHMoveList, MVVLVAMoveList},
     transtable::NodeType,
 };
@@ -24,11 +24,13 @@ impl<MG: MoveGen> Engine<MG> {
 
         let mut depth = self.statis.search_depth.unwrap_or(1) as i32;
         let mut best_move = Move::null();
+        self.statis.should_search = true;
         while !self.statis.soft_deadline_passed() && !self.statis.passed_depth(depth as i64) {
             // eprintln!("depth to search?? {}", depth);
             let mut best_score = CHECKMATE;
+            let mut curr_best_move = Move::null();
             self.statis.set_depth(depth);
-            self.statis.set_best_score(0);
+            // self.statis.set_best_score(0);
             let move_list = MVVLVAMoveList::new(self.get_board(), self.get_movegen().unwrap());
             for mov in move_list.iter() {
                 self.make_move(*mov);
@@ -45,7 +47,7 @@ impl<MG: MoveGen> Engine<MG> {
                     // alpha = best_score;
                     best_score = score;
                     self.statis.set_best_score(score);
-                    best_move = *mov;
+                    curr_best_move = *mov;
                 }
             }
             let move_list = BFHHMoveList::new(
@@ -68,21 +70,63 @@ impl<MG: MoveGen> Engine<MG> {
                     // alpha = best_score;
                     best_score = score;
                     self.statis.set_best_score(score);
-                    best_move = mov;
+                    curr_best_move = mov;
                 }
             }
 
             depth += 1;
+            best_move = curr_best_move;
+            self.statis.set_best_score(best_score);
             self.statis.print_status();
 
             // if we already found mate then no need to continue
-            // if Self::is_mating_score(best_score) {
-            //     break;
-            // }
+            if Self::is_mating_score(best_score) {
+                break;
+            }
         }
 
         self.statis.clear();
         best_move
+    }
+
+    pub fn quiescence_search(&mut self, mut alpha: i32, beta: i32) -> i32 {
+        // 3-fold repetition fuckery
+        self.repeat.insert(self.get_board().hash);
+
+        if !self.statis.should_search || self.statis.node_probe() {
+            return alpha;
+        }
+        self.statis.increment_nodes();
+
+        // let mut best_score = CHECKMATE;
+        self.ensure_movegen();
+        let mut best_score = eval(self.get_movegen().unwrap(), self.get_board());
+        if best_score >= beta {
+            return best_score;
+        }
+        if best_score > alpha {
+            alpha = best_score;
+        }
+
+        let move_list = MVVLVAMoveList::new(self.get_board(), self.get_movegen().unwrap());
+        for mov in move_list.iter() {
+            self.make_move(*mov);
+            let score = Self::negate_score(self.quiescence_search(-beta, -alpha));
+            self.undo_move();
+
+            if score > best_score {
+                best_score = score;
+                if score > alpha {
+                    alpha = score;
+                    if score > beta {
+                        return score;
+                    }
+                }
+            }
+        }
+
+        // eval(self.get_movegen().unwrap(), self.get_board())
+        best_score
     }
 
     pub fn alpha_beta(&mut self, mut alpha: i32, beta: i32, mut depth: i32) -> i32 {
@@ -97,13 +141,14 @@ impl<MG: MoveGen> Engine<MG> {
             depth += 1;
         }
 
-        if self.statis.node_probe() {
+        if !self.statis.should_search || self.statis.node_probe() {
             return alpha;
         }
         self.statis.increment_nodes();
 
         self.ensure_movegen();
         if depth == 0 {
+            // return self.quiescence_search(alpha, beta);
             return eval(self.get_movegen().unwrap(), self.get_board());
         }
 

@@ -13,6 +13,7 @@ pub struct TimeStat {
     pub search_depth: Option<i64>,
     total_nodes: i64,
     nodes_since_last: i64,
+    pub should_search: bool,
     nps: i64,
     depth: i32,
     best_score: i32,
@@ -34,6 +35,7 @@ impl TimeStat {
             search_depth: None,
             total_nodes: 0,
             nodes_since_last: 0,
+            should_search: false,
             nps: 0,
             depth: 0,
             best_score: 0,
@@ -136,6 +138,9 @@ impl TimeStat {
                     + sinc.unwrap_or(Duration::new(0, 0)).div_f64(3.0);
             }
         }
+        if self.movetime.is_some() {
+            search_time = self.movetime.unwrap() - Duration::from_millis(50);
+        }
 
         if search_time.as_millis() != 0 {
             self.soft_deadline = Some(self.start.unwrap() + search_time.div_f64(3.0));
@@ -145,12 +150,13 @@ impl TimeStat {
 
     pub fn format_score(score: i32) -> String {
         let mut ret = String::new();
+        let matedist = CHECKMATE.abs() - score.abs();
         if score < CHECKMATE + 200 {
             ret += "mate -";
-            ret += (score - CHECKMATE).to_string().as_str();
-        } else if score > -CHECKMATE - 200 {
+            ret += ((matedist + 1) / 2).to_string().as_str();
+        } else if -score < (CHECKMATE + 200) {
             ret += "mate ";
-            ret += (score + CHECKMATE).to_string().as_str();
+            ret += ((matedist + 1) / 2).to_string().as_str();
         } else {
             ret += "cp ";
             ret += score.to_string().as_str();
@@ -210,7 +216,11 @@ impl TimeStat {
                 self.print_status();
             }
         }
-        self.hard_deadline_passed()
+        let ret = self.hard_deadline_passed();
+        if ret {
+            self.should_search = false;
+        }
+        ret
     }
 
     pub fn print_status(&self) {
