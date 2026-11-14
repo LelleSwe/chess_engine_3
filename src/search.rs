@@ -30,7 +30,7 @@ impl<MG: MoveGen> Engine<MG> {
             let mut best_score = CHECKMATE;
             let mut curr_best_move = Move::null();
             self.statis.set_depth(depth);
-            // self.statis.set_best_score(0);
+            self.statis.set_best_score(best_score);
             let move_list = MVVLVAMoveList::new(self.get_board(), self.get_movegen().unwrap());
             for mov in move_list.iter() {
                 self.make_move(*mov);
@@ -148,8 +148,8 @@ impl<MG: MoveGen> Engine<MG> {
 
         self.ensure_movegen();
         if depth == 0 {
-            // return self.quiescence_search(alpha, beta);
-            return eval(self.get_movegen().unwrap(), self.get_board());
+            return self.quiescence_search(alpha, beta);
+            // return eval(self.get_movegen().unwrap(), self.get_board());
         }
 
         let mut best_move = Move::null();
