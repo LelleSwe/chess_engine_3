@@ -100,9 +100,6 @@ impl<MG: MoveGen> Engine<MG> {
     }
 
     pub fn quiescence_search(&mut self, mut alpha: i32, beta: i32) -> i32 {
-        // 3-fold repetition fuckery
-        self.repeat.insert(self.get_board().hash);
-
         if !self.statis.should_search || self.statis.node_probe() {
             return alpha;
         }
@@ -144,10 +141,9 @@ impl<MG: MoveGen> Engine<MG> {
 
     pub fn alpha_beta(&mut self, mut alpha: i32, beta: i32, mut depth: i32) -> i32 {
         // 3-fold repetition detection
-        if self.repeat.contains(&self.get_board().hash) {
+        if self.is_3rep() {
             return 0;
         }
-        self.repeat.insert(self.get_board().hash);
 
         let in_check = DefaultMoveGen::in_check(self.get_board());
         if in_check {

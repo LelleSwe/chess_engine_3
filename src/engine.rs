@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::HashMap;
 
 use crate::{
     board::Board,
@@ -18,7 +18,7 @@ pub struct Engine<MG: MoveGen> {
     pub statis: TimeStat,
     pub search: SearchData,
     pub tt: TranspositionTable,
-    pub repeat: HashSet<Zobrist, IdHash>,
+    pub repeat: HashMap<Zobrist, u32, IdHash>,
 }
 
 impl<MG: MoveGen> Engine<MG> {
@@ -32,7 +32,7 @@ impl<MG: MoveGen> Engine<MG> {
                 hhbf: BFHHData::new(),
             },
             tt: TranspositionTable::new(1 << 22).unwrap(),
-            repeat: HashSet::with_hasher(IdHash::new()),
+            repeat: HashMap::with_hasher(IdHash::new()),
         }
     }
 
@@ -54,6 +54,8 @@ impl<MG: MoveGen> Engine<MG> {
 
         board.make_move(mov);
 
+        let repeat = self.repeat.entry(board.hash).or_insert(0);
+        *repeat += 1;
         self.boards.push(board);
         self.movegens.push(None);
         self.ply_count += 1;
@@ -65,7 +67,10 @@ impl<MG: MoveGen> Engine<MG> {
 
     pub fn undo_move(&mut self) {
         let hash = unsafe { self.boards.pop().unwrap_unchecked().hash };
-        self.repeat.remove(&hash);
+        self.repeat.get_mut(&hash).map(|e| *e -= 1);
+        if self.repeat.get(&hash).is_some_and(|e| *e == 0) {
+            self.repeat.remove(&hash);
+        }
         self.movegens.pop();
         self.ply_count -= 1;
     }
@@ -105,6 +110,10 @@ impl<MG: MoveGen> Engine<MG> {
     }
     pub fn add_movetime(&mut self, movetime: &str) -> Result<(), ()> {
         self.statis.add_movetime(movetime)
+    }
+
+    pub fn is_3rep(&self) -> bool {
+        *self.repeat.get(&self.get_board().hash).unwrap_or(&0) >= 3
     }
 
     pub fn perft<const DEBUG: bool, const BULK: bool>(&mut self, depth: u32) -> (i64, i64) {
