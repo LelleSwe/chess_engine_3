@@ -9,6 +9,7 @@ use crate::{
 
 pub const CHECKMATE: i32 = -100_000;
 const MOVESCORES: bool = false;
+const MOVESCORES2: bool = false;
 
 pub struct SearchData {
     pub hhbf: BFHHData,
@@ -21,21 +22,23 @@ impl<MG: MoveGen> Engine<MG> {
             let board = self.boards.get(self.ply_count).unwrap();
             self.statis.calc_deadlines(board.player);
         }
+        let mut evals = Vec::new();
 
         let mut depth = self.statis.search_depth.unwrap_or(1) as i32;
         let mut best_move = Move::null();
         self.statis.should_search = true;
         while !self.statis.soft_deadline_passed() && !self.statis.passed_depth(depth as i64) {
             // eprintln!("depth to search?? {}", depth);
+            evals.clear();
             let mut best_score = CHECKMATE;
             let mut curr_best_move = Move::null();
             self.statis.set_depth(depth);
-            self.statis.set_best_score(best_score);
             let move_list = MVVLVAMoveList::new(self.get_board(), self.get_movegen().unwrap());
             for mov in move_list.iter() {
                 self.make_move(*mov);
                 let score = Self::negate_score(self.alpha_beta(CHECKMATE, -best_score, depth - 1));
                 self.undo_move();
+                evals.push((*mov, score));
                 if MOVESCORES {
                     eprintln!(
                         "move: {}, score: {}, best before: {}",
@@ -43,10 +46,9 @@ impl<MG: MoveGen> Engine<MG> {
                     );
                 }
 
-                if score > best_score {
+                if self.statis.should_search && score > best_score {
                     // alpha = best_score;
                     best_score = score;
-                    self.statis.set_best_score(score);
                     curr_best_move = *mov;
                 }
             }
@@ -59,6 +61,7 @@ impl<MG: MoveGen> Engine<MG> {
                 self.make_move(mov);
                 let score = Self::negate_score(self.alpha_beta(CHECKMATE, -best_score, depth - 1));
                 self.undo_move();
+                evals.push((mov, score));
                 if MOVESCORES {
                     eprintln!(
                         "move: {}, score: {}, best before: {}",
@@ -66,22 +69,29 @@ impl<MG: MoveGen> Engine<MG> {
                     );
                 }
 
-                if score > best_score {
+                if self.statis.should_search && score > best_score {
                     // alpha = best_score;
                     best_score = score;
-                    self.statis.set_best_score(score);
                     curr_best_move = mov;
                 }
             }
 
-            depth += 1;
-            best_move = curr_best_move;
-            self.statis.set_best_score(best_score);
-            self.statis.print_status();
+            if self.statis.should_search {
+                depth += 1;
+                best_move = curr_best_move;
+                self.statis.set_best_score(best_score);
+                self.statis.print_status();
+            }
 
             // if we already found mate then no need to continue
             if Self::is_mating_score(best_score) {
                 break;
+            }
+        }
+
+        if MOVESCORES2 {
+            for (a, b) in evals {
+                eprintln!("{} - {}", a, b);
             }
         }
 
@@ -114,6 +124,9 @@ impl<MG: MoveGen> Engine<MG> {
             let score = Self::negate_score(self.quiescence_search(-beta, -alpha));
             self.undo_move();
 
+            if !self.statis.should_search {
+                return best_score;
+            }
             if score > best_score {
                 best_score = score;
                 if score > alpha {
@@ -175,13 +188,16 @@ impl<MG: MoveGen> Engine<MG> {
                     if score > alpha {
                         alpha = score;
                         if score > beta {
-                            self.tt.set(
-                                self.get_board().hash,
-                                best_score,
-                                depth as i16,
-                                best_move,
-                                NodeType::Beta,
-                            );
+                            if !self.statis.should_search {
+                                self.tt.set(
+                                    self.get_board().hash,
+                                    best_score,
+                                    depth as i16,
+                                    best_move,
+                                    NodeType::Beta,
+                                );
+                            }
+
                             return score;
                         }
                     }
@@ -198,19 +214,24 @@ impl<MG: MoveGen> Engine<MG> {
             let score = Self::negate_score(self.alpha_beta(-beta, -alpha, depth - 1));
             self.undo_move();
 
+            if !self.statis.should_search {
+                return best_score;
+            }
             if score > best_score {
                 best_score = score;
                 best_move = *mov;
                 if score > alpha {
                     alpha = score;
                     if score > beta {
-                        self.tt.set(
-                            self.get_board().hash,
-                            best_score,
-                            depth as i16,
-                            best_move,
-                            NodeType::Beta,
-                        );
+                        if !self.statis.should_search {
+                            self.tt.set(
+                                self.get_board().hash,
+                                best_score,
+                                depth as i16,
+                                best_move,
+                                NodeType::Beta,
+                            );
+                        }
                         return score;
                     }
                 }
@@ -230,19 +251,24 @@ impl<MG: MoveGen> Engine<MG> {
             let score = Self::negate_score(self.alpha_beta(-beta, -alpha, depth - 1));
             self.undo_move();
 
+            if !self.statis.should_search {
+                return best_score;
+            }
             if score > best_score {
                 best_score = score;
                 best_move = mov;
                 if score > alpha {
                     alpha = score;
                     if score > beta {
-                        self.tt.set(
-                            self.get_board().hash,
-                            best_score,
-                            depth as i16,
-                            best_move,
-                            NodeType::Beta,
-                        );
+                        if !self.statis.should_search {
+                            self.tt.set(
+                                self.get_board().hash,
+                                best_score,
+                                depth as i16,
+                                best_move,
+                                NodeType::Beta,
+                            );
+                        }
                         self.search.hhbf.incr_hh(mov, self.get_board().player);
                         return score;
                     }

@@ -1,5 +1,3 @@
-use std::hint::assert_unchecked;
-
 use crate::{
     bitboard::Bitboard,
     board::{Board, Piece, Player},
@@ -8,6 +6,7 @@ use crate::{
 
 const MATERIALS: [i32; 5] = [100, 300, 300, 500, 900];
 
+#[allow(unused)]
 fn _eval(board: &Board) -> i32 {
     let material_white = board.white_pawn.popcnt() as i32 * MATERIALS[0]
         + board.white_knight.popcnt() as i32 * MATERIALS[1]

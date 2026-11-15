@@ -1,8 +1,8 @@
 use crate::{
     arrayvec::ArrayVec,
     bitboard::Bitboard,
-    board::{Board, Piece, Player},
-    movegen::{DefaultMoveGen, MoveGen},
+    board::{Board, Player},
+    movegen::MoveGen,
     moves::{Move, MoveList},
 };
 
