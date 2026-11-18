@@ -1,3 +1,5 @@
+use std::process::exit;
+
 use crate::{
     engine::Engine,
     eval::eval,
@@ -36,6 +38,7 @@ impl<MG: MoveGen> Engine<MG> {
             let move_list = MVVLVAMoveList::new(self.get_board(), self.get_movegen().unwrap());
             for mov in move_list.iter() {
                 self.make_move(*mov);
+                eprintln!("{} - {}", mov, self.is_3rep());
                 let score = Self::negate_score(self.alpha_beta(CHECKMATE, -best_score, depth - 1));
                 self.undo_move();
                 evals.push((*mov, score));
@@ -59,6 +62,7 @@ impl<MG: MoveGen> Engine<MG> {
             );
             for mov in move_list.iter() {
                 self.make_move(mov);
+                eprintln!("{} - {}", mov, self.is_3rep());
                 let score = Self::negate_score(self.alpha_beta(CHECKMATE, -best_score, depth - 1));
                 self.undo_move();
                 evals.push((mov, score));
@@ -81,6 +85,32 @@ impl<MG: MoveGen> Engine<MG> {
                 best_move = curr_best_move;
                 self.statis.set_best_score(best_score);
                 self.statis.print_status();
+                println!(
+                    "info string [{}:{}] {} {}",
+                    file!(),
+                    line!(),
+                    best_score,
+                    best_move
+                );
+                if self.statis.total_nodes == 0 {
+                    exit(1);
+                    eprintln!("{}", self.get_board());
+                    // dbg!(&self.repeat);
+                    dbg!(self.get_board());
+                    for mov in &self.moves {
+                        eprint!("{} ", mov);
+                    }
+                    eprintln!("");
+                    for i in &self.repeat {
+                        eprint!("({}, {}) ", i.0.0, i.1);
+                    }
+                    eprintln!("");
+                    eprintln!("{}", &self.boards[0]);
+                    // for _ in 0..31_000 {
+                    //     println!("info string www");
+                    // }
+                    exit(1)
+                }
             }
 
             // if we already found mate then no need to continue

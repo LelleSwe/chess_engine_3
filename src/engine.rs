@@ -13,6 +13,7 @@ use crate::{
 
 pub struct Engine<MG: MoveGen> {
     pub boards: Vec<Board>,
+    pub moves: Vec<Move>,
     pub movegens: Vec<Option<MG>>,
     pub ply_count: usize,
     pub statis: TimeStat,
@@ -25,6 +26,7 @@ impl<MG: MoveGen> Engine<MG> {
     pub fn new() -> Self {
         Engine {
             boards: vec![Board::get_empty()],
+            moves: Vec::new(),
             movegens: vec![None],
             ply_count: 0,
             statis: TimeStat::new(),
@@ -39,6 +41,7 @@ impl<MG: MoveGen> Engine<MG> {
     pub fn clear(&mut self) {
         self.boards.clear();
         self.movegens.clear();
+        self.moves.clear();
         self.ply_count = 0;
         self.repeat.clear();
     }
@@ -53,6 +56,7 @@ impl<MG: MoveGen> Engine<MG> {
         let mut board = self.boards[self.ply_count].clone();
 
         board.make_move(mov);
+        self.moves.push(mov);
 
         let repeat = self.repeat.entry(board.hash).or_insert(0);
         *repeat += 1;
@@ -66,6 +70,7 @@ impl<MG: MoveGen> Engine<MG> {
     }
 
     pub fn undo_move(&mut self) {
+        self.moves.pop();
         let hash = unsafe { self.boards.pop().unwrap_unchecked().hash };
         self.repeat.get_mut(&hash).map(|e| *e -= 1);
         if self.repeat.get(&hash).is_some_and(|e| *e == 0) {

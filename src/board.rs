@@ -760,6 +760,9 @@ impl Display for Board {
         let mut out = "".to_owned();
 
         for i in 0u64..64 {
+            // if i % 8 == 0 {
+            //     out += "info string ";
+            // }
             let pos = Bitboard::from((1u64 << i).swap_bytes());
             let piece = self.get_piece(pos);
             let mut add = match piece {
