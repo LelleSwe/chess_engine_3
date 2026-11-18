@@ -11,7 +11,7 @@ pub struct TimeStat {
     pub movestogo: Option<i64>,
     pub movetime: Option<Duration>,
     pub search_depth: Option<i64>,
-    pub total_nodes: i64,
+    total_nodes: i64,
     nodes_since_last: i64,
     pub should_search: bool,
     nps: i64,
