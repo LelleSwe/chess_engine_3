@@ -64,8 +64,8 @@ impl<MG: MoveGen> Engine<MG> {
         self.movegens.push(None);
         self.ply_count += 1;
 
-        if self.repeat.len() > 256 {
-            panic!("game was searched more than 256 deep!")
+        if self.repeat.len() > 8192 {
+            panic!("game was searched more than 8192 deep!")
         }
     }
 

@@ -1,3 +1,11 @@
+use core::{
+    cmp::{
+        Ord,
+        Ordering::{self, *},
+    },
+    iter::Iterator,
+};
+
 use crate::{
     arrayvec::ArrayVec,
     bitboard::Bitboard,
@@ -50,10 +58,11 @@ impl MVVLVAMoveList {
         let mut ret = Self {
             arr: ArrayVec::new(),
         };
-        movegen.generate_captures(board, &mut ret);
 
-        for i in 0..ret.len() {
-            let mov = ret.get(i);
+        movegen.generate_captures(board, &mut ret);
+        for i in 0..ret.arr.size() as usize {
+            let mw = &mut ret.arr[i];
+            let mov = mw.0;
             let from = mov.from_sq();
             let to = mov.to_sq();
 
@@ -63,7 +72,7 @@ impl MVVLVAMoveList {
             let fromv = PIECE_VALUES[u8::from(fromp) as usize];
             let tov = PIECE_VALUES[u8::from(top) as usize];
 
-            ret.arr.get_borrow_mut(i).1 = 32 * tov - fromv;
+            mw.1 = 32 * tov - fromv;
         }
         ret.arr.sort_unstable_by(|a, b| b.1.cmp(&a.1));
         ret
@@ -222,3 +231,206 @@ impl BFHHData {
         (1024 * self.lookup_hh(mov, player) / bf_rec) as i64
     }
 }
+
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub enum MoveKind {
+    Capture,
+    Quiet,
+}
+
+impl MoveKind {
+    pub fn is_quiet(&self) -> bool {
+        match self {
+            Self::Quiet => true,
+            Self::Capture => false,
+        }
+    }
+
+    pub fn is_capture(&self) -> bool {
+        match self {
+            Self::Quiet => false,
+            Self::Capture => true,
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq, Copy, Clone)]
+pub struct MoveWrap {
+    pub mov: Move,
+    pub score: i32,
+}
+
+#[derive(Debug, PartialEq, Eq, Copy, Clone)]
+enum Stage {
+    TT,
+    GoodCapture,
+    Quiet,
+    BadCapture,
+    Done,
+}
+
+// this will be mega implementation defined
+pub struct MultiList {
+    stage: Stage,
+    tt: Option<Move>,
+    captures: ArrayVec<MoveWrap, 256>,
+    cap_idx: usize,
+    cap_gend: bool,
+    quiets: ArrayVec<MoveWrap, 256>,
+    qui_idx: usize,
+    qui_gend: bool,
+}
+
+impl MoveList for MultiList {
+    fn get(&self, idx: usize) -> Move {
+        panic!("undefined op");
+        // self.arr.get(idx).mov
+    }
+    fn push(&mut self, elem: Move) {
+        if let Some(tt) = self.tt
+            && tt == elem
+        {
+            return;
+        }
+        match self.stage == Stage::Quiet {
+            true => self.quiets.push(MoveWrap {
+                mov: elem,
+                score: 0,
+            }),
+            false => self.captures.push(MoveWrap {
+                mov: elem,
+                score: 0,
+            }),
+        }
+    }
+    fn pop(&mut self) -> Move {
+        panic!("undefined op");
+        // self.arr.pop().mov
+    }
+    fn last(&self) -> Move {
+        panic!("undefined op");
+        // self.arr.last().mov
+    }
+    fn drop(&mut self) {
+        panic!("undefined op");
+        // self.arr.drop();
+    }
+
+    fn len(&self) -> usize {
+        self.captures.size() + self.quiets.size()
+    }
+}
+
+impl MultiList {
+    pub fn new(tt_move: Option<Move>) -> Self {
+        Self {
+            stage: Stage::TT,
+            tt: tt_move,
+            captures: ArrayVec::new(),
+            cap_idx: 0,
+            cap_gend: false,
+            quiets: ArrayVec::new(),
+            qui_gend: false,
+            qui_idx: 0,
+        }
+    }
+
+    pub fn next<MG: MoveGen>(&mut self, board: &Board, mg: &MG, bfhh: &BFHHData) -> Option<Move> {
+        if self.stage == Stage::TT {
+            self.stage = Stage::GoodCapture;
+            if self.tt.is_some() {
+                return self.tt;
+            }
+        }
+        if self.stage == Stage::GoodCapture {
+            if !self.cap_gend {
+                self.cap_gend = true;
+                mg.generate_captures(board, self);
+                let mut i = 0;
+                while i < self.captures.size() {
+                    let mw = self.captures.get_borrow_mut(i);
+                    let mov = mw.mov;
+                    let from = mov.from_sq();
+                    let to = mov.to_sq();
+
+                    let fromp = board.get_piece(Bitboard::from(from));
+                    let top = board.get_piece(Bitboard::from(to));
+
+                    let fromv = PIECE_VALUES[u8::from(fromp) as usize];
+                    let tov = PIECE_VALUES[u8::from(top) as usize];
+
+                    mw.score = (32 * tov - fromv) as i32;
+                    i += 1;
+                }
+                self.captures.sort_unstable_by_key(|e| -e.score);
+            }
+
+            if self.cap_idx < self.captures.size()
+            /*&& self.captures[self.cap_idx].score >= 0*/
+            {
+                let ret = Some(self.captures[self.cap_idx].mov);
+                self.cap_idx += 1;
+                return ret;
+            } else {
+                self.stage = Stage::Quiet
+            }
+        }
+        if self.stage == Stage::Quiet {
+            if !self.qui_gend {
+                self.qui_gend = true;
+                mg.generate_quiets(board, self);
+                let mut i = 0;
+                while i < self.quiets.size() {
+                    let mw = self.quiets.get_borrow_mut(i);
+                    let mov = mw.mov;
+
+                    mw.score = bfhh.score(mov, board.player) as i32;
+                    i += 1;
+                }
+                self.quiets.sort_unstable_by_key(|e| -e.score);
+            }
+
+            if self.qui_idx < self.quiets.size() {
+                let ret = Some(self.quiets[self.qui_idx].mov);
+                self.qui_idx += 1;
+                return ret;
+            } else {
+                self.stage = Stage::BadCapture
+            }
+        }
+
+        // if self.stage == Stage::BadCapture {
+        //     if self.cap_idx < self.captures.size() {
+        //         let ret = Some(self.captures[self.cap_idx].mov);
+        //         self.cap_idx += 1;
+        //         return ret;
+        //     } else {
+        //         self.stage = Stage::Done
+        //     }
+        // }
+
+        None
+    }
+
+    pub fn is_quiet(&self) -> bool {
+        self.stage == Stage::Quiet
+    }
+
+    // pub fn iter(&self) -> MultiListIter<'_> {
+    //     MultiListIter {
+    //         data: self,
+    //         cidx: 0,
+    //         qidx: 0,
+    //     }
+    // }
+}
+// pub struct MultiListIter<'a> {
+//     data: &'a MultiList,
+//     cidx: usize,
+//     qidx: usize,
+// }
+//
+// impl<'a> Iterator for MultiListIter<'a> {
+//     type Item = &'a MoveWrap;
+//     fn next(&mut self) -> Option<Self::Item> {}
+// }

@@ -3,7 +3,7 @@ use crate::{
     eval::eval,
     movegen::{DefaultMoveGen, MoveGen},
     moves::Move,
-    mvvlvabfhh::{BFHHData, BFHHMoveList, MVVLVAMoveList},
+    mvvlvabfhh::{BFHHData, BFHHMoveList, MVVLVAMoveList, MultiList},
     transtable::NodeType,
 };
 
@@ -164,8 +164,8 @@ impl<MG: MoveGen> Engine<MG> {
             // return eval(self.get_movegen().unwrap(), self.get_board());
         }
 
-        let mut best_move = Move::null();
         let mut best_score = CHECKMATE;
+        let mut tt_move = None;
         if let Some(entry) = self.tt.get(self.get_board().hash) {
             let forced = entry.score;
             if entry.depth >= depth as i16 {
@@ -177,75 +177,17 @@ impl<MG: MoveGen> Engine<MG> {
                 }
 
                 // seemingly loses elo?
-                best_move = entry.best_move;
-                debug_assert_ne!(best_move, Move::null());
-                self.make_move(best_move);
-                let score = Self::negate_score(self.alpha_beta(-beta, -alpha, depth - 1));
-                self.undo_move();
-                if score > best_score {
-                    best_score = score;
-                    if score > alpha {
-                        alpha = score;
-                        if score > beta {
-                            if !self.statis.should_search {
-                                self.tt.set(
-                                    self.get_board().hash,
-                                    best_score,
-                                    depth as i16,
-                                    best_move,
-                                    NodeType::Beta,
-                                );
-                            }
-
-                            return score;
-                        }
-                    }
-                }
+                tt_move = Some(entry.best_move);
             }
         }
 
-        let move_list = MVVLVAMoveList::new(self.get_board(), self.get_movegen().unwrap());
-        for mov in move_list.iter() {
-            if *mov == best_move {
-                continue;
-            }
-            self.make_move(*mov);
-            let score = Self::negate_score(self.alpha_beta(-beta, -alpha, depth - 1));
-            self.undo_move();
-
-            if !self.statis.should_search {
-                return best_score;
-            }
-            if score > best_score {
-                best_score = score;
-                best_move = *mov;
-                if score > alpha {
-                    alpha = score;
-                    if score > beta {
-                        if !self.statis.should_search {
-                            self.tt.set(
-                                self.get_board().hash,
-                                best_score,
-                                depth as i16,
-                                best_move,
-                                NodeType::Beta,
-                            );
-                        }
-                        return score;
-                    }
-                }
-            }
-        }
-
-        let move_list = BFHHMoveList::new(
+        let mut best_move = Move::null();
+        let mut move_list = MultiList::new(tt_move);
+        while let Some(mov) = move_list.next(
             self.get_board(),
             self.get_movegen().unwrap(),
             &self.search.hhbf,
-        );
-        for mov in move_list.iter() {
-            if mov == best_move {
-                continue;
-            }
+        ) {
             self.make_move(mov);
             let score = Self::negate_score(self.alpha_beta(-beta, -alpha, depth - 1));
             self.undo_move();
@@ -253,29 +195,32 @@ impl<MG: MoveGen> Engine<MG> {
             if !self.statis.should_search {
                 return best_score;
             }
+            if score > beta {
+                if !self.statis.should_search {
+                    self.tt.set(
+                        self.get_board().hash,
+                        best_score,
+                        depth as i16,
+                        best_move,
+                        NodeType::Beta,
+                    );
+                }
+                if move_list.is_quiet() {
+                    self.search.hhbf.incr_hh(mov, self.get_board().player);
+                }
+                return score;
+            }
+            if score > alpha {
+                alpha = score;
+            } else {
+                if move_list.is_quiet() {
+                    self.search.hhbf.incr_bf(mov, self.get_board().player);
+                }
+            }
+
             if score > best_score {
                 best_score = score;
                 best_move = mov;
-                if score > alpha {
-                    alpha = score;
-                    if score > beta {
-                        if !self.statis.should_search {
-                            self.tt.set(
-                                self.get_board().hash,
-                                best_score,
-                                depth as i16,
-                                best_move,
-                                NodeType::Beta,
-                            );
-                        }
-                        self.search.hhbf.incr_hh(mov, self.get_board().player);
-                        return score;
-                    }
-                } else {
-                    self.search.hhbf.incr_bf(mov, self.get_board().player);
-                }
-            } else {
-                self.search.hhbf.incr_bf(mov, self.get_board().player);
             }
         }
 

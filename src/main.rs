@@ -4,7 +4,8 @@
     const_convert,
     const_default,
     const_ops,
-    derive_const
+    derive_const,
+    test
 )]
 
 use crate::uci::uci;
@@ -18,12 +19,13 @@ pub mod movegen;
 pub mod moves;
 pub mod mvvlvabfhh;
 pub mod search;
-pub mod tests;
 pub mod timestat;
 pub mod transtable;
 pub mod uci;
 pub mod zobrist;
 
+pub mod benches;
+pub mod tests;
 fn main() {
     uci();
 }

@@ -1,4 +1,5 @@
-use core::ops::FnMut;
+use core::iter::{self, Iterator};
+use core::ops::{FnMut, Index, IndexMut};
 use std::cmp::Ordering;
 use std::fmt::Debug;
 use std::mem::MaybeUninit;
@@ -10,7 +11,7 @@ pub struct ArrayVec<T, const N: usize> {
     size: usize,
 }
 
-impl<T: Ord, const N: usize> ArrayVec<T, N> {
+impl<T, const N: usize> ArrayVec<T, N> {
     pub fn new() -> Self {
         ArrayVec {
             data: unsafe { MaybeUninit::uninit().assume_init() },
@@ -87,8 +88,24 @@ impl<T: Ord, const N: usize> ArrayVec<T, N> {
         self.size = 0;
     }
 
-    pub fn sort_unstable(&mut self) {
-        self.data[..self.size].sort_unstable();
+    pub fn iter(&self) -> ArrayVecIter<'_, T, N> {
+        ArrayVecIter {
+            arr: &self,
+            index: 0,
+        }
+    }
+
+    pub fn into_iter(self) -> impl Iterator<Item = T> {
+        let mut idx = 0;
+        iter::from_fn(move || {
+            if idx >= self.size() {
+                None
+            } else {
+                let ret = self.get(idx);
+                idx += 1;
+                Some(ret)
+            }
+        })
     }
 
     pub fn sort_unstable_by<F>(&mut self, cmp: F)
@@ -105,12 +122,11 @@ impl<T: Ord, const N: usize> ArrayVec<T, N> {
     {
         self.data[..self.size].sort_unstable_by_key(cmp);
     }
+}
 
-    pub fn iter(&self) -> ArrayVecIter<'_, T, N> {
-        ArrayVecIter {
-            arr: &self,
-            index: 0,
-        }
+impl<T: Ord, const N: usize> ArrayVec<T, N> {
+    pub fn sort_unstable(&mut self) {
+        self.data[..self.size].sort_unstable();
     }
 }
 
@@ -179,7 +195,7 @@ pub struct ArrayVecIter<'a, T, const N: usize> {
     index: usize,
 }
 
-impl<'a, T: Ord, const N: usize> Iterator for ArrayVecIter<'a, T, N> {
+impl<'a, T, const N: usize> Iterator for ArrayVecIter<'a, T, N> {
     type Item = &'a T;
     fn next(&mut self) -> Option<Self::Item> {
         if self.index >= self.arr.size() {
@@ -189,5 +205,17 @@ impl<'a, T: Ord, const N: usize> Iterator for ArrayVecIter<'a, T, N> {
         let ret = self.arr.get_borrow(self.index);
         self.index += 1;
         Some(ret)
+    }
+}
+
+impl<T, const N: usize> Index<usize> for ArrayVec<T, N> {
+    type Output = T;
+    fn index(&self, index: usize) -> &Self::Output {
+        self.get_borrow(index)
+    }
+}
+impl<T, const N: usize> IndexMut<usize> for ArrayVec<T, N> {
+    fn index_mut(&mut self, index: usize) -> &mut Self::Output {
+        self.get_borrow_mut(index)
     }
 }
