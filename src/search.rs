@@ -22,7 +22,6 @@ impl<MG: MoveGen> Engine<MG> {
             let board = self.boards.get(self.ply_count).unwrap();
             self.statis.calc_deadlines(board.player);
         }
-        let mut evals = Vec::new();
 
         let mut depth = self.statis.search_depth.unwrap_or(1) as i32;
         let mut best_move = Move::null();
@@ -32,69 +31,20 @@ impl<MG: MoveGen> Engine<MG> {
             if depth >= 1024 {
                 break;
             }
-            evals.clear();
-            let mut best_score = CHECKMATE;
-            let mut curr_best_move = Move::null();
             self.statis.set_depth(depth);
-            let move_list = MVVLVAMoveList::new(self.get_board(), self.get_movegen().unwrap());
-            for mov in move_list.iter() {
-                self.make_move(*mov);
-                let score = Self::negate_score(self.alpha_beta(CHECKMATE, -best_score, depth - 1));
-                self.undo_move();
-                evals.push((*mov, score));
-                if MOVESCORES {
-                    eprintln!(
-                        "move: {}, score: {}, best before: {}",
-                        mov, score, best_score
-                    );
-                }
-
-                if self.statis.should_search && score > best_score {
-                    // alpha = best_score;
-                    best_score = score;
-                    curr_best_move = *mov;
-                }
-            }
-            let move_list = BFHHMoveList::new(
-                self.get_board(),
-                self.get_movegen().unwrap(),
-                &self.search.hhbf,
-            );
-            for mov in move_list.iter() {
-                self.make_move(mov);
-                let score = Self::negate_score(self.alpha_beta(CHECKMATE, -best_score, depth - 1));
-                self.undo_move();
-                evals.push((mov, score));
-                if MOVESCORES {
-                    eprintln!(
-                        "move: {}, score: {}, best before: {}",
-                        mov, score, best_score
-                    );
-                }
-
-                if self.statis.should_search && score > best_score {
-                    // alpha = best_score;
-                    best_score = score;
-                    curr_best_move = mov;
-                }
-            }
+            let score = self.alpha_beta::<true>(CHECKMATE, -CHECKMATE, depth);
+            let curr_best_move = self.statis.best_move;
 
             if self.statis.should_search {
                 depth += 1;
                 best_move = curr_best_move;
-                self.statis.set_best_score(best_score);
+                self.statis.set_best_score(score);
                 self.statis.print_status();
             }
 
             // if we already found mate then no need to continue
-            if Self::is_mating_score(best_score) {
+            if Self::is_mating_score(score) {
                 break;
-            }
-        }
-
-        if MOVESCORES2 {
-            for (a, b) in evals {
-                eprintln!("{} - {}", a, b);
             }
         }
 
@@ -142,7 +92,12 @@ impl<MG: MoveGen> Engine<MG> {
         best_score
     }
 
-    pub fn alpha_beta(&mut self, mut alpha: i32, beta: i32, mut depth: i32) -> i32 {
+    pub fn alpha_beta<const ROOT: bool>(
+        &mut self,
+        mut alpha: i32,
+        beta: i32,
+        mut depth: i32,
+    ) -> i32 {
         // 3-fold repetition detection
         if self.is_3rep() {
             return 0;
@@ -169,11 +124,13 @@ impl<MG: MoveGen> Engine<MG> {
         if let Some(entry) = self.tt.get(self.get_board().hash) {
             let forced = entry.score;
             if entry.depth >= depth as i16 {
-                if entry.node_type == NodeType::Exact
-                    || (entry.node_type == NodeType::Beta && forced >= beta)
-                    || (entry.node_type == NodeType::Alpha && forced < alpha)
-                {
-                    return entry.score;
+                if !ROOT {
+                    if entry.node_type == NodeType::Exact
+                        || (entry.node_type == NodeType::Beta && forced >= beta)
+                        || (entry.node_type == NodeType::Alpha && forced < alpha)
+                    {
+                        return entry.score;
+                    }
                 }
 
                 // seemingly loses elo?
@@ -189,11 +146,18 @@ impl<MG: MoveGen> Engine<MG> {
             &self.search.hhbf,
         ) {
             self.make_move(mov);
-            let score = Self::negate_score(self.alpha_beta(-beta, -alpha, depth - 1));
+            let score = Self::negate_score(self.alpha_beta::<false>(-beta, -alpha, depth - 1));
             self.undo_move();
 
             if !self.statis.should_search {
                 return best_score;
+            }
+            if score > best_score {
+                best_score = score;
+                best_move = mov;
+                if ROOT {
+                    self.statis.best_move = best_move;
+                }
             }
             if score > beta {
                 if !self.statis.should_search {
@@ -208,7 +172,9 @@ impl<MG: MoveGen> Engine<MG> {
                 if move_list.is_quiet() {
                     self.search.hhbf.incr_hh(mov, self.get_board().player);
                 }
-                return score;
+                if !ROOT {
+                    return score;
+                }
             }
             if score > alpha {
                 alpha = score;
@@ -216,11 +182,6 @@ impl<MG: MoveGen> Engine<MG> {
                 if move_list.is_quiet() {
                     self.search.hhbf.incr_bf(mov, self.get_board().player);
                 }
-            }
-
-            if score > best_score {
-                best_score = score;
-                best_move = mov;
             }
         }
 

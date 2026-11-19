@@ -1,6 +1,7 @@
 use std::time::{Duration, Instant};
 
 use crate::board::Player;
+use crate::moves::Move;
 use crate::search::CHECKMATE;
 
 pub struct TimeStat {
@@ -14,6 +15,7 @@ pub struct TimeStat {
     total_nodes: i64,
     nodes_since_last: i64,
     pub should_search: bool,
+    pub best_move: Move,
     nps: i64,
     depth: i32,
     best_score: i32,
@@ -36,6 +38,7 @@ impl TimeStat {
             total_nodes: 0,
             nodes_since_last: 0,
             should_search: false,
+            best_move: Move::null(),
             nps: 0,
             depth: 0,
             best_score: 0,
