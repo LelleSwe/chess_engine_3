@@ -1,5 +1,7 @@
-use core::iter::Iterator;
-use std::fmt::Display;
+use core::{
+    fmt::{Debug, Display},
+    iter::Iterator,
+};
 
 use crate::{
     arrayvec::ArrayVec,
@@ -7,7 +9,7 @@ use crate::{
     board::{Piece, Square},
 };
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Move(u16);
 
 impl Move {
@@ -31,6 +33,10 @@ impl Move {
 
     pub fn null() -> Self {
         Self(0)
+    }
+
+    pub fn is_null(&self) -> bool {
+        self.0 == 0
     }
 }
 
@@ -186,5 +192,11 @@ impl Display for DefaultMoveList {
             }
         }
         f.write_str(&ret)
+    }
+}
+
+impl Debug for Move {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        Display::fmt(&self, f)
     }
 }

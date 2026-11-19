@@ -1,7 +1,9 @@
+use core::iter::Iterator;
+
 use crate::{
     bitboard::Bitboard,
     board::{ANTI_DIAGONALS, Board, Castle, DIAGONALS, FILES, Piece, Player, RANKS, Square},
-    moves::{Move, MoveList},
+    moves::{DefaultMoveList, Move, MoveList},
 };
 
 pub trait MoveGen: Clone {
@@ -11,6 +13,13 @@ pub trait MoveGen: Clone {
     fn in_check(board: &Board) -> bool;
     fn generate_captures<T: MoveList>(&self, board: &Board, move_list: &mut T);
     fn generate_quiets<T: MoveList>(&self, board: &Board, move_list: &mut T);
+}
+
+pub fn is_legal<MG: MoveGen>(mg: &MG, board: &Board, mov: Move) -> bool {
+    let mut mvl = DefaultMoveList::new();
+    mg.generate_moves(board, &mut mvl);
+
+    mvl.iter().any(|&e| e == mov)
 }
 
 #[derive(Clone, Copy)]

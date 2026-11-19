@@ -1,7 +1,9 @@
+use std::process::exit;
+
 use crate::{
     engine::Engine,
     eval::eval,
-    movegen::{DefaultMoveGen, MoveGen},
+    movegen::{self, DefaultMoveGen, MoveGen},
     moves::Move,
     mvvlvabfhh::{BFHHData, BFHHMoveList, MVVLVAMoveList, MultiList},
     transtable::NodeType,
@@ -132,8 +134,11 @@ impl<MG: MoveGen> Engine<MG> {
                         return entry.score;
                     }
                 }
-
-                // seemingly loses elo?
+            }
+            // seemingly loses elo?
+            // not really sure why it's spitting null moves, but whatever
+            // +18 elo to not put tt in depth check
+            if !entry.best_move.is_null() {
                 tt_move = Some(entry.best_move);
             }
         }

@@ -12,7 +12,7 @@ pub enum NodeType {
     Beta,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Debug, Clone, Copy)]
 pub struct TTEntry {
     pub hash: Zobrist,
     pub score: i32,
