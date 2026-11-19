@@ -165,15 +165,13 @@ impl<MG: MoveGen> Engine<MG> {
                 }
             }
             if score > beta {
-                if !self.statis.should_search {
-                    self.tt.set(
-                        self.get_board().hash,
-                        best_score,
-                        depth as i16,
-                        best_move,
-                        NodeType::Beta,
-                    );
-                }
+                self.tt.set(
+                    self.get_board().hash,
+                    best_score,
+                    depth as i16,
+                    best_move,
+                    NodeType::Beta,
+                );
                 if move_list.is_quiet() {
                     self.search.hhbf.incr_hh(mov, self.get_board().player);
                 }
