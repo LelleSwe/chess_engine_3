@@ -1,9 +1,10 @@
 use core::{
+    clone::Clone,
     cmp::{
         Ord,
         Ordering::{self, *},
     },
-    iter::Iterator,
+    iter::{Iterator, from_fn},
 };
 
 use crate::{
@@ -104,11 +105,11 @@ impl<'a> Iterator for MVVLVAMoveListIter<'a> {
     }
 }
 
-pub struct BFHHMoveList {
+pub struct HHMoveList {
     arr: ArrayVec<Move, 256>,
 }
 
-impl MoveList for BFHHMoveList {
+impl MoveList for HHMoveList {
     fn get(&self, idx: usize) -> Move {
         self.arr.get(idx)
     }
@@ -129,12 +130,12 @@ impl MoveList for BFHHMoveList {
         self.arr.size()
     }
 }
-pub struct BFHHMoveListIter<'a> {
-    data: &'a BFHHMoveList,
+pub struct HHMoveListIter<'a> {
+    data: &'a HHMoveList,
     index: usize,
 }
 
-impl<'a> Iterator for BFHHMoveListIter<'a> {
+impl<'a> Iterator for HHMoveListIter<'a> {
     type Item = Move;
     fn next(&mut self) -> Option<Self::Item> {
         if self.index >= self.data.arr.size() {
@@ -146,42 +147,39 @@ impl<'a> Iterator for BFHHMoveListIter<'a> {
         Some(*ret)
     }
 }
-impl BFHHMoveList {
-    pub fn new<MG: MoveGen>(board: &Board, movegen: &MG, bfhh: &BFHHData) -> Self {
+impl HHMoveList {
+    pub fn new<MG: MoveGen>(board: &Board, movegen: &MG, hh: &HHData) -> Self {
         let mut ret = Self {
             arr: ArrayVec::new(),
         };
         movegen.generate_quiets(board, &mut ret);
 
         ret.arr
-            .sort_unstable_by_key(|&mov| -bfhh.score(mov, board.player));
+            .sort_unstable_by_key(|&mov| -hh.score(mov, board.player));
         ret
     }
 
-    pub fn iter(&self) -> BFHHMoveListIter<'_> {
-        BFHHMoveListIter {
+    pub fn iter(&self) -> HHMoveListIter<'_> {
+        HHMoveListIter {
             data: self,
             index: 0,
         }
     }
 }
 
-const BF_INC: u64 = 1;
-const HH_INC: u64 = 1;
-pub struct BFHHData {
-    hh_boards: [[[u64; 64]; 64]; 2],
-    bf_boards: [[[u64; 64]; 64]; 2],
+const HH_INC: i64 = 1;
+pub struct HHData {
+    hh_boards: [[[i64; 64]; 64]; 2],
 }
 
-impl BFHHData {
+impl HHData {
     pub fn new() -> Self {
         Self {
             hh_boards: [[[0; 64]; 64]; 2],
-            bf_boards: [[[0; 64]; 64]; 2],
         }
     }
 
-    pub fn lookup_hh(&self, mov: Move, player: Player) -> u64 {
+    pub fn lookup_hh(&self, mov: Move, player: Player) -> i64 {
         let from = mov.from_sq() as usize;
         let to = mov.to_sq() as usize;
         let side = match player {
@@ -192,7 +190,7 @@ impl BFHHData {
         self.hh_boards[side][from][to]
     }
 
-    pub fn lookup_bf(&self, mov: Move, player: Player) -> u64 {
+    pub fn update(&mut self, mov: Move, player: Player, bonus: i32) {
         let from = mov.from_sq() as usize;
         let to = mov.to_sq() as usize;
         let side = match player {
@@ -200,35 +198,15 @@ impl BFHHData {
             Player::Black => 1,
         };
 
-        self.bf_boards[side][from][to]
-    }
-
-    pub fn incr_hh(&mut self, mov: Move, player: Player) {
-        let from = mov.from_sq() as usize;
-        let to = mov.to_sq() as usize;
-        let side = match player {
-            Player::White => 0,
-            Player::Black => 1,
-        };
-
-        self.hh_boards[side][from][to] += HH_INC
-    }
-
-    pub fn incr_bf(&mut self, mov: Move, player: Player) {
-        let from = mov.from_sq() as usize;
-        let to = mov.to_sq() as usize;
-        let side = match player {
-            Player::White => 0,
-            Player::Black => 1,
-        };
-
-        self.bf_boards[side][from][to] += BF_INC
+        const MAX: i64 = 16384;
+        let bonus = bonus as i64;
+        let clamped = bonus.min(MAX).max(-MAX);
+        self.hh_boards[side][from][to] +=
+            clamped - self.hh_boards[side][from][to] * clamped.abs() / MAX;
     }
 
     pub fn score(&self, mov: Move, player: Player) -> i64 {
-        let bf = self.lookup_bf(mov, player);
-        let bf_rec = if bf == 0 { 1 } else { bf };
-        (1024 * self.lookup_hh(mov, player) / bf_rec) as i64
+        self.lookup_hh(mov, player) as i64
     }
 }
 
@@ -335,7 +313,7 @@ impl MultiList {
         }
     }
 
-    pub fn next<MG: MoveGen>(&mut self, board: &Board, mg: &MG, bfhh: &BFHHData) -> Option<Move> {
+    pub fn next<MG: MoveGen>(&mut self, board: &Board, mg: &MG, hh: &HHData) -> Option<Move> {
         if self.stage == Stage::TT {
             self.stage = Stage::GoodCapture;
             if self.tt.is_some() {
@@ -384,7 +362,7 @@ impl MultiList {
                     let mw = self.quiets.get_borrow_mut(i);
                     let mov = mw.mov;
 
-                    mw.score = bfhh.score(mov, board.player) as i32;
+                    mw.score = hh.score(mov, board.player) as i32;
                     i += 1;
                 }
                 self.quiets.sort_unstable_by_key(|e| -e.score);
@@ -416,21 +394,11 @@ impl MultiList {
         self.stage == Stage::Quiet
     }
 
-    // pub fn iter(&self) -> MultiListIter<'_> {
-    //     MultiListIter {
-    //         data: self,
-    //         cidx: 0,
-    //         qidx: 0,
-    //     }
-    // }
+    pub fn captures(&self) -> impl Iterator<Item = Move> {
+        self.captures.iter().map(|e| e.mov.clone())
+    }
+
+    pub fn quiets(&self) -> impl Iterator<Item = Move> {
+        self.quiets.iter().map(|e| e.mov.clone())
+    }
 }
-// pub struct MultiListIter<'a> {
-//     data: &'a MultiList,
-//     cidx: usize,
-//     qidx: usize,
-// }
-//
-// impl<'a> Iterator for MultiListIter<'a> {
-//     type Item = &'a MoveWrap;
-//     fn next(&mut self) -> Option<Self::Item> {}
-// }

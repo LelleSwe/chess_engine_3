@@ -4,7 +4,7 @@ use crate::{
     board::Board,
     movegen::MoveGen,
     moves::{DefaultMoveList, Move, MoveList},
-    mvvlvabfhh::BFHHData,
+    mvvlvabfhh::HHData,
     search::SearchData,
     timestat::TimeStat,
     transtable::TranspositionTable,
@@ -30,9 +30,7 @@ impl<MG: MoveGen> Engine<MG> {
             movegens: vec![None],
             ply_count: 0,
             statis: TimeStat::new(),
-            search: SearchData {
-                hhbf: BFHHData::new(),
-            },
+            search: SearchData { hh: HHData::new() },
             tt: TranspositionTable::new(1 << 22).unwrap(),
             repeat: HashMap::with_hasher(IdHash::new()),
         }

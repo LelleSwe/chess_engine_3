@@ -1,3 +1,4 @@
+use core::iter::Iterator;
 use std::process::exit;
 
 use crate::{
@@ -5,7 +6,7 @@ use crate::{
     eval::eval,
     movegen::{self, DefaultMoveGen, MoveGen},
     moves::Move,
-    mvvlvabfhh::{BFHHData, BFHHMoveList, MVVLVAMoveList, MultiList},
+    mvvlvabfhh::{HHData, HHMoveList, MVVLVAMoveList, MultiList},
     transtable::NodeType,
 };
 
@@ -14,7 +15,7 @@ const MOVESCORES: bool = false;
 const MOVESCORES2: bool = false;
 
 pub struct SearchData {
-    pub hhbf: BFHHData,
+    pub hh: HHData,
 }
 
 impl<MG: MoveGen> Engine<MG> {
@@ -34,7 +35,7 @@ impl<MG: MoveGen> Engine<MG> {
                 break;
             }
             self.statis.set_depth(depth);
-            let score = self.alpha_beta::<true>(CHECKMATE, -CHECKMATE, depth);
+            let score = self.alpha_beta::<true, true>(CHECKMATE, -CHECKMATE, depth);
             let curr_best_move = self.statis.best_move;
 
             if self.statis.should_search {
@@ -94,7 +95,7 @@ impl<MG: MoveGen> Engine<MG> {
         best_score
     }
 
-    pub fn alpha_beta<const ROOT: bool>(
+    pub fn alpha_beta<const PV: bool, const ROOT: bool>(
         &mut self,
         mut alpha: i32,
         beta: i32,
@@ -148,10 +149,12 @@ impl<MG: MoveGen> Engine<MG> {
         while let Some(mov) = move_list.next(
             self.get_board(),
             self.get_movegen().unwrap(),
-            &self.search.hhbf,
+            &self.search.hh,
         ) {
             self.make_move(mov);
-            let score = Self::negate_score(self.alpha_beta::<false>(-beta, -alpha, depth - 1));
+
+            let score =
+                Self::negate_score(self.alpha_beta::<true, false>(-beta, -alpha, depth - 1));
             self.undo_move();
 
             if !self.statis.should_search {
@@ -173,7 +176,13 @@ impl<MG: MoveGen> Engine<MG> {
                     NodeType::Beta,
                 );
                 if move_list.is_quiet() {
-                    self.search.hhbf.incr_hh(mov, self.get_board().player);
+                    let bonus = depth * depth;
+                    self.search.hh.update(mov, self.get_board().player, bonus);
+
+                    // let penalty = 300 * depth - 20;
+                    for mov in move_list.quiets().take_while(|&e| e != best_move) {
+                        self.search.hh.update(mov, self.get_board().player, -bonus);
+                    }
                 }
                 if !ROOT {
                     return score;
@@ -181,10 +190,6 @@ impl<MG: MoveGen> Engine<MG> {
             }
             if score > alpha {
                 alpha = score;
-            } else {
-                if move_list.is_quiet() {
-                    self.search.hhbf.incr_bf(mov, self.get_board().player);
-                }
             }
         }
 
