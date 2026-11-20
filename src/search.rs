@@ -155,6 +155,24 @@ impl<MG: MoveGen> Engine<MG> {
             move_count += 1;
             self.make_move(mov);
             let mut score = 0;
+
+            // lmr
+            if move_list.is_quiet() && move_count >= 6 {
+                let reduction = 0.5 + f32::ln(depth as f32) * f32::ln(move_count as f32) / 3.;
+                score = Self::negate_score(self.alpha_beta::<false, false>(
+                    -alpha - 1,
+                    -alpha,
+                    depth - 1 - reduction as i32,
+                ));
+                if score > alpha {
+                    score = Self::negate_score(self.alpha_beta::<false, false>(
+                        -alpha - 1,
+                        -alpha,
+                        depth - 1,
+                    ));
+                }
+            } else
+            // null-window pvs
             if !PV || move_count > 1 {
                 score = Self::negate_score(self.alpha_beta::<false, false>(
                     -alpha - 1,
@@ -162,6 +180,7 @@ impl<MG: MoveGen> Engine<MG> {
                     depth - 1,
                 ));
             }
+            // full window pvs
             if PV && (move_count == 1 || score > alpha) {
                 score =
                     Self::negate_score(self.alpha_beta::<true, false>(-beta, -alpha, depth - 1));
@@ -201,6 +220,13 @@ impl<MG: MoveGen> Engine<MG> {
             }
             if score > alpha {
                 alpha = score;
+                self.tt.set(
+                    self.get_board().hash,
+                    best_score,
+                    depth as i16,
+                    best_move,
+                    NodeType::Alpha,
+                );
             }
         }
 

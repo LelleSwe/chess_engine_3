@@ -394,6 +394,15 @@ impl MultiList {
         self.stage == Stage::Quiet
     }
 
+    pub fn is_capture(&self) -> bool {
+        use Stage::*;
+        match self.stage {
+            GoodCapture => true,
+            BadCapture => true,
+            _ => false,
+        }
+    }
+
     pub fn captures(&self) -> impl Iterator<Item = Move> {
         self.captures.iter().map(|e| e.mov.clone())
     }
