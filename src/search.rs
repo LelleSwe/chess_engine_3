@@ -127,7 +127,7 @@ impl<MG: MoveGen> Engine<MG> {
         if let Some(entry) = self.tt.get(self.get_board().hash) {
             let forced = entry.score;
             if entry.depth >= depth as i16 {
-                if !ROOT {
+                if !ROOT && !PV {
                     if entry.node_type == NodeType::Exact
                         || (entry.node_type == NodeType::Beta && forced >= beta)
                         || (entry.node_type == NodeType::Alpha && forced < alpha)
@@ -146,15 +146,26 @@ impl<MG: MoveGen> Engine<MG> {
 
         let mut best_move = Move::null();
         let mut move_list = MultiList::new(tt_move);
+        let mut move_count = 0;
         while let Some(mov) = move_list.next(
             self.get_board(),
             self.get_movegen().unwrap(),
             &self.search.hh,
         ) {
+            move_count += 1;
             self.make_move(mov);
-
-            let score =
-                Self::negate_score(self.alpha_beta::<true, false>(-beta, -alpha, depth - 1));
+            let mut score = 0;
+            if !PV || move_count > 1 {
+                score = Self::negate_score(self.alpha_beta::<false, false>(
+                    -alpha - 1,
+                    -alpha,
+                    depth - 1,
+                ));
+            }
+            if PV && (move_count == 1 || score > alpha) {
+                score =
+                    Self::negate_score(self.alpha_beta::<true, false>(-beta, -alpha, depth - 1));
+            }
             self.undo_move();
 
             if !self.statis.should_search {
