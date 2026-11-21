@@ -208,6 +208,13 @@ impl HHData {
     pub fn score(&self, mov: Move, player: Player) -> i64 {
         self.lookup_hh(mov, player) as i64
     }
+
+    pub fn decay(&mut self) {
+        self.hh_boards.iter_mut().for_each(|e1| {
+            e1.iter_mut()
+                .for_each(|e2| e2.iter_mut().for_each(|e3| *e3 /= 2))
+        });
+    }
 }
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]

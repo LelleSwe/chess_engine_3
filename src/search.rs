@@ -23,6 +23,7 @@ pub struct SearchData {
 
 impl<MG: MoveGen> Engine<MG> {
     pub fn search(&mut self) -> Move {
+        self.search.hh.decay();
         self.ensure_movegen();
         {
             let board = self.boards.get(self.ply_count).unwrap();
