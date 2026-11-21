@@ -341,6 +341,7 @@ pub struct Board {
     pub enp_square: Bitboard,
     pub player: Player,
     pub hash: Zobrist,
+    pub move50: usize,
 }
 
 impl Board {
@@ -366,6 +367,7 @@ impl Board {
             enp_square: Bitboard::default(),
             player: Player::White,
             hash: Zobrist::default(),
+            move50: 0,
         };
 
         board.hash = Zobrist::derive(&board);
@@ -455,6 +457,14 @@ impl Board {
         let to_bb = Bitboard::from(to_sq);
         let pc = self.get_piece(from_bb);
         let capture = self.get_piece(to_bb);
+
+        // 50 move rule
+        // pawn push, capture, castling
+        // should be all irreversible, right?
+        self.move50 += 1;
+        if pc == Piece::Pawn || capture != Piece::NoPiece {
+            self.move50 = 0;
+        }
 
         // if previous en passant square, remove that shit
         self.hash.flip_enp(self.enp_square);
@@ -681,7 +691,8 @@ impl Board {
         }
 
         // 50-move clock
-        // skipped! :P
+        let halfm = usize::from_str_radix(plies50, 10).unwrap();
+        board.move50 = halfm;
 
         // move_count
         // skipped! :P
@@ -827,6 +838,7 @@ impl Default for Board {
             enp_square: Bitboard::default(),
             player: Player::White,
             hash: Zobrist::default(),
+            move50: 0,
         };
         ret.hash = Zobrist::derive(&ret);
         ret

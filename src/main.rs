@@ -5,7 +5,8 @@
     const_default,
     const_ops,
     derive_const,
-    test
+    test,
+    random
 )]
 
 use crate::uci::uci;

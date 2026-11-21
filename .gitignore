@@ -10,3 +10,5 @@ perft.py
 flamegraph.svg
 collision_test/a.out
 collision_test/www.txt
+www.txt
+src/tests/lichess_puzzles.txt

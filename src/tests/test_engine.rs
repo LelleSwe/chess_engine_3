@@ -1,16 +1,97 @@
 #[cfg(test)]
-use crate::{board::Board, engine::Engine, movegen::DefaultMoveGen, moves::Move};
+mod __ {
+    use core::iter::{IntoIterator, Iterator, from_fn};
 
-#[test]
-pub fn finds_best() {
-    let mut engine: Engine<DefaultMoveGen> = Engine::new();
-    engine.set_board(Board::from_fen(
-        "1k6/1pp2Q2/p7/4q3/5R2/7P/P5PK/1r6 b - - 0 1",
-    ));
+    use crate::{board::Board, engine::Engine, movegen::DefaultMoveGen, moves::Move};
 
-    // let _ = engine.add_btime("9999");
-    let mov = engine.search();
-    let exp = Move::from("b1f1");
+    #[test]
+    pub fn finds_best() {
+        let mut engine: Engine<DefaultMoveGen> = Engine::new();
+        engine.set_board(Board::from_fen(
+            "1k6/1pp2Q2/p7/4q3/5R2/7P/P5PK/1r6 b - - 0 1",
+        ));
 
-    assert_eq!(exp, mov)
+        // let _ = engine.add_btime("9999");
+        let mov = engine.search();
+        let exp = Move::from("b1f1");
+
+        assert_eq!(exp, mov)
+    }
+
+    fn open_puzzles() -> impl Iterator<Item = (&'static str, usize, Vec<Move>)> {
+        let base = include_str!("./lichess_puzzles.txt");
+        let mut iter = base.split('\n').skip(1);
+
+        from_fn(move || {
+            if iter.size_hint().0 > 0 {
+                let fen = iter.next().unwrap();
+                let move_count = usize::from_str_radix(iter.next().unwrap(), 10).unwrap();
+                let moves = iter
+                    .next()
+                    .unwrap()
+                    .split_whitespace()
+                    .map(|e| Move::from(e))
+                    .collect();
+
+                Some((fen, move_count, moves))
+            } else {
+                None
+            }
+        })
+    }
+
+    #[test]
+    pub fn solve_puzzles() {
+        let puzzles = open_puzzles();
+
+        let mut engine = Engine::<DefaultMoveGen>::new();
+        let _ = engine.add_wtime("100");
+        let _ = engine.add_btime("100");
+        for (fen, _, moves) in puzzles {
+            let board = Board::from_fen(fen);
+            engine.set_board(board);
+            engine.search();
+
+            let mut pvs = engine.statis.pv_table.moves();
+            for expected in moves.into_iter() {
+                let actual = pvs.next().unwrap();
+                assert_eq!(expected, actual);
+            }
+        }
+    }
+
+    #[test]
+    pub fn is_3rep() {
+        let mut engine = Engine::<DefaultMoveGen>::new();
+        let board = Board::from_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
+        engine.set_board(board);
+
+        let moves = ["b1c3", "b8c6", "c3b1", "c6b8"].map(|e| Move::from(e));
+
+        for &mov in moves.iter().cycle().take(9) {
+            engine.make_move(mov);
+        }
+        assert!(engine.is_3rep());
+        engine.undo_move();
+        assert!(!engine.is_3rep());
+        engine.make_move(moves[0]);
+        assert!(engine.is_3rep());
+    }
+
+    #[test]
+    pub fn perpetual_check() {
+        let mut engine = Engine::<DefaultMoveGen>::new();
+        let board = Board::from_fen("8/pp6/3k3p/1Q6/3P4/P6q/1PP5/5R1K w - - 0 1");
+        engine.set_board(board);
+        let _ = engine.add_wtime("1000");
+        let _ = engine.add_btime("1000");
+
+        engine.search();
+        // assert_eq!(0, engine.statis.best_score());
+        let line = format!("{}", engine.statis.pv_table);
+        println!("{}", engine.statis.pv_table);
+        assert_eq!("12", line);
+        // assert_eq!("123", )
+        panic!();
+    }
 }

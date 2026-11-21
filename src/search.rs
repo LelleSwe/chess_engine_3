@@ -1,12 +1,15 @@
-use core::iter::Iterator;
-use std::process::exit;
+use core::{
+    clone::Clone,
+    fmt::{Display, Write},
+    iter::Iterator,
+};
 
 use crate::{
     engine::Engine,
     eval::eval,
-    movegen::{self, DefaultMoveGen, MoveGen},
+    movegen::{DefaultMoveGen, MoveGen},
     moves::Move,
-    mvvlvabfhh::{HHData, HHMoveList, MVVLVAMoveList, MultiList},
+    mvvlvabfhh::{HHData, MVVLVAMoveList, MultiList},
     transtable::NodeType,
 };
 
@@ -28,6 +31,7 @@ impl<MG: MoveGen> Engine<MG> {
 
         let mut depth = self.statis.search_depth.unwrap_or(1) as i32;
         let mut best_move = Move::null();
+        let mut best_score = CHECKMATE;
         self.statis.should_search = true;
         while !self.statis.soft_deadline_passed() && !self.statis.passed_depth(depth as i64) {
             // in some cases we can fully exhaust the search space, and need to break early
@@ -35,12 +39,13 @@ impl<MG: MoveGen> Engine<MG> {
                 break;
             }
             self.statis.set_depth(depth);
-            let score = self.alpha_beta::<true, true>(CHECKMATE, -CHECKMATE, depth);
+            let score = self.alpha_beta::<true, true>(CHECKMATE, -CHECKMATE, depth, 0);
             let curr_best_move = self.statis.best_move;
 
             if self.statis.should_search {
                 depth += 1;
                 best_move = curr_best_move;
+                best_score = score;
                 self.statis.set_best_score(score);
                 self.statis.print_status();
             }
@@ -51,6 +56,7 @@ impl<MG: MoveGen> Engine<MG> {
             }
         }
 
+        #[cfg(not(test))]
         self.statis.clear();
         best_move
     }
@@ -100,9 +106,16 @@ impl<MG: MoveGen> Engine<MG> {
         mut alpha: i32,
         beta: i32,
         mut depth: i32,
+        plies: usize,
     ) -> i32 {
+        // if PV {
+        self.statis.pv_table.set_plies(plies);
+        // }
         // 3-fold repetition detection
         if self.is_3rep() {
+            return 0;
+        }
+        if self.get_board().move50 == 100 {
             return 0;
         }
 
@@ -163,12 +176,14 @@ impl<MG: MoveGen> Engine<MG> {
                     -alpha - 1,
                     -alpha,
                     depth - 1 - reduction as i32,
+                    plies + 1,
                 ));
                 if score > alpha {
                     score = Self::negate_score(self.alpha_beta::<false, false>(
                         -alpha - 1,
                         -alpha,
                         depth - 1,
+                        plies + 1,
                     ));
                 }
             } else
@@ -178,12 +193,17 @@ impl<MG: MoveGen> Engine<MG> {
                     -alpha - 1,
                     -alpha,
                     depth - 1,
+                    plies + 1,
                 ));
             }
             // full window pvs
             if PV && (move_count == 1 || score > alpha) {
-                score =
-                    Self::negate_score(self.alpha_beta::<true, false>(-beta, -alpha, depth - 1));
+                score = Self::negate_score(self.alpha_beta::<true, false>(
+                    -beta,
+                    -alpha,
+                    depth - 1,
+                    plies + 1,
+                ));
             }
             self.undo_move();
 
@@ -195,6 +215,9 @@ impl<MG: MoveGen> Engine<MG> {
                 best_move = mov;
                 if ROOT {
                     self.statis.best_move = best_move;
+                }
+                if PV {
+                    self.statis.pv_table.push(mov, plies);
                 }
             }
             if score > beta {
@@ -241,6 +264,9 @@ impl<MG: MoveGen> Engine<MG> {
             best_move,
             NodeType::Exact,
         );
+        if ROOT {
+            // dbg!(&self.statis.pv_table.len);
+        }
 
         best_score
     }
@@ -258,5 +284,50 @@ impl<MG: MoveGen> Engine<MG> {
             score += 1;
         }
         -score
+    }
+}
+
+pub struct PVTable {
+    inner: [[Move; 256]; 256],
+    len: [usize; 256],
+}
+
+impl PVTable {
+    pub fn new() -> Self {
+        Self {
+            inner: [[Move::null(); 256]; 256],
+            len: [0; 256],
+        }
+    }
+
+    pub fn push(&mut self, mov: Move, plies: usize) {
+        for i in plies..self.len[plies + 1] {
+            self.inner[plies][i] = self.inner[plies + 1][i];
+        }
+        self.inner[plies][plies] = mov;
+        self.len[plies] = self.len[plies + 1]
+    }
+
+    pub fn moves(&self) -> impl Iterator<Item = Move> {
+        self.inner[0].iter().take(self.len[0]).map(|e| e.clone())
+    }
+
+    pub fn set_plies(&mut self, plies: usize) {
+        self.len[plies] = plies
+    }
+}
+
+impl Display for PVTable {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let mut it = self.moves();
+        let mut has_next = it.size_hint().0 > 1;
+        while let Some(mov) = it.next() {
+            std::fmt::Display::fmt(&mov, f)?;
+            if has_next {
+                f.write_char(' ')?;
+            }
+            has_next = it.size_hint().0 > 1;
+        }
+        Ok(())
     }
 }

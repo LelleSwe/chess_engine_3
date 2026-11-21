@@ -1,8 +1,9 @@
+use core::iter::Iterator;
 use std::time::{Duration, Instant};
 
 use crate::board::Player;
 use crate::moves::Move;
-use crate::search::CHECKMATE;
+use crate::search::{CHECKMATE, PVTable};
 
 pub struct TimeStat {
     pub wtime: Option<Duration>,
@@ -23,6 +24,7 @@ pub struct TimeStat {
     timer: Option<Instant>,
     soft_deadline: Option<Instant>,
     hard_deadline: Option<Instant>,
+    pub pv_table: PVTable,
 }
 
 impl TimeStat {
@@ -46,6 +48,7 @@ impl TimeStat {
             timer: None,
             soft_deadline: None,
             hard_deadline: None,
+            pv_table: PVTable::new(),
         }
     }
 
@@ -216,7 +219,7 @@ impl TimeStat {
             self.update();
 
             if self.total_nodes % PRINT_INTERVAL == 0 && self.total_nodes > 0 {
-                self.print_status();
+                // self.print_status();
             }
         }
         let ret = self.hard_deadline_passed();
@@ -229,17 +232,22 @@ impl TimeStat {
     pub fn print_status(&self) {
         let score_str = Self::format_score(self.best_score);
         let out = format!(
-            "info score {} depth {} time {} nodes {} nps {}",
+            "info score {} depth {} time {} nodes {} nps {} pv {}",
             score_str,
             self.depth,
             (self.timer.unwrap() - self.start.unwrap()).as_millis(),
             self.total_nodes,
-            self.nps
+            self.nps,
+            self.pv_table
         );
         println!("{}", out);
     }
 
     pub fn clear(&mut self) {
         *self = Self::new();
+    }
+
+    pub fn best_score(&self) -> i32 {
+        self.best_score
     }
 }

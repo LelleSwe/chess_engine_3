@@ -1,3 +1,4 @@
+use core::mem::size_of;
 use std::collections::HashMap;
 
 use crate::{
@@ -7,7 +8,7 @@ use crate::{
     mvvlvabfhh::HHData,
     search::SearchData,
     timestat::TimeStat,
-    transtable::TranspositionTable,
+    transtable::{TTEntry, TranspositionTable},
     zobrist::{IdHash, Zobrist},
 };
 
@@ -46,6 +47,7 @@ impl<MG: MoveGen> Engine<MG> {
 
     pub fn set_board(&mut self, board: Board) {
         self.clear();
+        self.repeat.insert(board.hash, 1);
         self.boards.push(board);
         self.movegens.push(None);
     }
@@ -56,8 +58,10 @@ impl<MG: MoveGen> Engine<MG> {
         board.make_move(mov);
         self.moves.push(mov);
 
-        let repeat = self.repeat.entry(board.hash).or_insert(0);
-        *repeat += 1;
+        self.repeat
+            .entry(board.hash)
+            .and_modify(|e| *e += 1)
+            .or_insert(1);
         self.boards.push(board);
         self.movegens.push(None);
         self.ply_count += 1;
@@ -158,10 +162,31 @@ impl<MG: MoveGen> Engine<MG> {
         tot
     }
 
-    pub fn set_tt_size(&mut self, n: usize) {
-        match TranspositionTable::new(n) {
+    /// size in bytes
+    pub fn set_tt_size(&mut self, size: usize) {
+        let amount = size / size_of::<TTEntry>();
+        let rounded: usize = {
+            let width = usize::BITS - 1 - amount.leading_zeros();
+            1 << width
+        };
+        assert!(rounded.next_power_of_two() == rounded);
+        match TranspositionTable::new(rounded) {
             Ok(s) => self.tt = s,
             Err(_) => println!("Error, TT size must be a power of 2."),
         };
+    }
+
+    pub fn make_random(&mut self) {
+        let mut list = DefaultMoveList::new();
+        self.ensure_movegen();
+        self.get_movegen()
+            .unwrap()
+            .generate_moves(self.get_board(), &mut list);
+        use core::range::RangeInclusive;
+        use std::random::random;
+
+        let range = RangeInclusive::from(0..=(list.len() - 1));
+        let idx = random(range);
+        self.make_move(list.get(idx));
     }
 }

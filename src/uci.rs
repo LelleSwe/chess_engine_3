@@ -24,7 +24,9 @@ pub fn uci() {
 
         match arg1 {
             "uci" => {
-                println!("id name bengan bot 3\nid author Leonard Jarlskog\nuciok");
+                println!("id name bengan bot 3\nid author Leonard Jarlskog");
+                println!("option name Hash type spin default 128 min 1 max 512");
+                println!("uciok");
             }
             "print" => {
                 let arg = match parts.next() {
@@ -45,6 +47,23 @@ pub fn uci() {
                     }
                     _ => (),
                 };
+            }
+            "setoption" => {
+                while let Some(arg) = parts.next() {
+                    match arg {
+                        "Hash" => {
+                            if let Some("value") = parts.next() {
+                                let value = parts
+                                    .next()
+                                    .map(|e| usize::from_str_radix(e, 10).ok())
+                                    .flatten()
+                                    .unwrap_or(0);
+                                engine.set_tt_size(value << 20);
+                            }
+                        }
+                        _ => (),
+                    }
+                }
             }
 
             "moves" => {
