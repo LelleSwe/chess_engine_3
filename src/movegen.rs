@@ -206,7 +206,7 @@ const BLACK_PAWN_PUSHES: [Bitboard; 64] = {
 
 const WHITE_PAWN_ATTACKS: [Bitboard; 64] = {
     let mut ret = [Bitboard::default(); 64];
-    let mut row = 1;
+    let mut row = 0;
 
     while row < 7 {
         let mut col = 0;

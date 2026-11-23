@@ -586,6 +586,16 @@ impl Board {
         self
     }
 
+    pub fn make_null(&mut self) -> &mut Self {
+        // if current en passant square, remove that shit
+        self.hash.flip_enp(self.enp_square);
+        self.enp_square = Bitboard::default();
+
+        self.player = !self.player;
+        self.hash.flip_player();
+        self
+    }
+
     /// If the current en passant location is attackable by opponents pawn.
     fn is_enp_file(&self) -> bool {
         let attackable_left;

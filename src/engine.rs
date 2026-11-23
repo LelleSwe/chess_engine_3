@@ -55,7 +55,11 @@ impl<MG: MoveGen> Engine<MG> {
     pub fn make_move(&mut self, mov: Move) {
         let mut board = self.boards[self.ply_count].clone();
 
-        board.make_move(mov);
+        if mov == Move::null() {
+            board.make_null();
+        } else {
+            board.make_move(mov);
+        }
         self.moves.push(mov);
 
         self.repeat

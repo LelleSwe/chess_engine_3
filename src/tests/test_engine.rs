@@ -87,7 +87,7 @@ mod __ {
         let _ = engine.add_btime("1000");
 
         engine.search();
-        // assert_eq!(0, engine.statis.best_score());
+        assert_eq!(0, engine.statis.best_score());
         let line = format!("{}", engine.statis.pv_table);
         println!("{}", engine.statis.pv_table);
         assert_eq!("h1g1 h3g3 g1h1 g3h3 h1g1 h3g3 g1h1 g3h3", line);
