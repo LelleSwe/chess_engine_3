@@ -1,6 +1,11 @@
-use core::iter::Iterator;
+use core::{
+    convert::{From, Into},
+    iter::Iterator,
+    option::Option,
+};
 
 use crate::{
+    arrayvec::ArrayVec,
     bitboard::Bitboard,
     board::{ANTI_DIAGONALS, Board, Castle, DIAGONALS, FILES, Piece, Player, RANKS, Square},
     moves::{DefaultMoveList, Move, MoveList},
@@ -1142,6 +1147,193 @@ impl DefaultMoveGen {
             let mov = Move::new(king.into(), to.into());
             move_list.push(mov);
         }
+    }
+
+    /// (white, black)
+    fn seers(
+        board: &Board,
+        sq: Square,
+        occ: Bitboard,
+        // warr: &mut ArrayVec<(i16, Bitboard), 8>,
+        // barr: &mut ArrayVec<(i16, Bitboard), 8>,
+    ) -> Bitboard {
+        const VALUES: [i16; 6] = [100, 300, 300, 500, 900, 0];
+        let mut ret = Bitboard(0);
+        // pawns
+        ret |= BLACK_PAWN_ATTACKS[sq as usize] & board.white_pawn;
+        ret |= WHITE_PAWN_ATTACKS[sq as usize] & board.black_pawn;
+
+        // knights
+        ret |= KNIGHT_ATTACKS[sq as usize] & (board.white_knight | board.black_knight);
+
+        let all = board.get_all();
+        // rank/file slider
+        let rq = board.white_rook | board.black_rook | board.white_queen | board.black_queen;
+        let rank = Self::hyperbola_quintessence_rank(
+            all,
+            Bitboard::from(sq),
+            HYPQUINMASKS[sq as usize].rank,
+        );
+        ret |= rq & rank;
+
+        let file =
+            Self::hyperbola_quintessence(all, Bitboard::from(sq), HYPQUINMASKS[sq as usize].file);
+        ret |= rq & file;
+
+        // diag/anti slider
+        let bq = board.white_bishop | board.black_bishop | board.white_queen | board.black_queen;
+        let diag = Self::hyperbola_quintessence(
+            all,
+            Bitboard::from(sq),
+            HYPQUINMASKS[sq as usize].diagonal,
+        );
+        ret |= bq & diag;
+        let anti = Self::hyperbola_quintessence(
+            all,
+            Bitboard::from(sq),
+            HYPQUINMASKS[sq as usize].anti_diagonal,
+        );
+        ret |= bq & anti;
+
+        let kings = board.white_king | board.black_king;
+        ret |= KING_ATTACKS[sq as usize] & kings;
+
+        ret & occ
+    }
+
+    fn least_valuable_seer(
+        board: &Board,
+        occ: Bitboard,
+        sq: Square,
+        player: Player,
+    ) -> Option<(i32, Bitboard)> {
+        use Piece::*;
+        use Player::*;
+        const VALUES: [i32; 6] = [100, 300, 300, 500, 900, 0];
+        let get = |w| match player {
+            White => match w {
+                Pawn => board.white_pawn,
+                Knight => board.white_knight,
+                Bishop => board.white_bishop,
+                Rook => board.white_rook,
+                Queen => board.white_queen,
+                King => board.white_king,
+                _ => unreachable!(),
+            },
+            Black => match w {
+                Pawn => board.black_pawn,
+                Knight => board.black_knight,
+                Bishop => board.black_bishop,
+                Rook => board.black_rook,
+                Queen => board.black_queen,
+                King => board.black_king,
+                _ => unreachable!(),
+            },
+        };
+        // pawns
+        let pawns = get(Pawn);
+        let lookup = match player {
+            White => BLACK_PAWN_ATTACKS[sq as usize],
+            Black => WHITE_PAWN_ATTACKS[sq as usize],
+        };
+        let pot = pawns & lookup & occ;
+        if pot.into() {
+            return Some((VALUES[0], pot.last()));
+        }
+
+        // knights
+        let knights = get(Knight);
+        let lookup = KNIGHT_ATTACKS[sq as usize];
+        let pot = knights & lookup & occ;
+        if pot.into() {
+            return Some((VALUES[1], pot.last()));
+        }
+
+        // bishops
+        let bishops = get(Bishop);
+        let diag = Self::hyperbola_quintessence(
+            occ,
+            Bitboard::from(sq),
+            HYPQUINMASKS[sq as usize].diagonal,
+        );
+        let pot = bishops & occ & diag;
+        if pot.into() {
+            return Some((VALUES[2], pot.last()));
+        }
+        let anti = Self::hyperbola_quintessence(
+            occ,
+            Bitboard::from(sq),
+            HYPQUINMASKS[sq as usize].anti_diagonal,
+        );
+        let pot = bishops & occ & anti;
+        if pot.into() {
+            return Some((VALUES[2], pot.last()));
+        }
+
+        // rooks
+        let rooks = get(Rook);
+        let file =
+            Self::hyperbola_quintessence(occ, Bitboard::from(sq), HYPQUINMASKS[sq as usize].file);
+        let pot = rooks & occ & file;
+        if pot.into() {
+            return Some((VALUES[3], pot.last()));
+        }
+        let rank = Self::hyperbola_quintessence_rank(
+            occ,
+            Bitboard::from(sq),
+            HYPQUINMASKS[sq as usize].rank,
+        );
+        let pot = rooks & occ & rank;
+        if pot.into() {
+            return Some((VALUES[3], pot.last()));
+        }
+
+        let queens = get(Queen);
+        let pot = occ & queens & (file | rank | diag | anti);
+        if pot.into() {
+            return Some((VALUES[4], pot.last()));
+        }
+
+        let king = get(King);
+        let lookup = KING_ATTACKS[sq as usize];
+        let pot = king & lookup & occ;
+        if pot.into() {
+            return Some((VALUES[5], pot));
+        }
+
+        None
+    }
+    pub fn see(board: &Board, init: Move) -> i32 {
+        const VALUES: [i32; 6] = [100, 300, 300, 500, 900, 0];
+
+        let sq = init.to_sq();
+        let mut occ = board.white_combined | board.black_combined;
+        let from = Bitboard::from(init.from_sq());
+        let initattack = board.get_piece(from);
+        let mut player = !board.player;
+
+        let mut gain = [0; 32];
+        gain[0] = VALUES[board.get_piece(Bitboard::from(sq)) as usize - 1];
+        gain[1] = VALUES[initattack as usize - 1] - gain[0];
+        occ ^= from;
+        let mut d = 1;
+        while let Some((val, pc)) = Self::least_valuable_seer(board, occ, sq, player) {
+            eprintln!("{}", val);
+            d += 1;
+            gain[d] = val - gain[d - 1];
+            occ ^= pc;
+            player = !player;
+        }
+        #[cfg(test)]
+        dbg!(&gain);
+
+        d -= 1;
+        while d > 0 {
+            gain[d - 1] = -(-gain[d - 1]).max(gain[d]);
+            d -= 1;
+        }
+
+        gain[0]
     }
 }
 

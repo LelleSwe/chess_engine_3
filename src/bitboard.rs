@@ -27,6 +27,10 @@ impl Bitboard {
     pub const fn full() -> Self {
         Bitboard(0xFFFFFFFFFFFFFFFFu64)
     }
+
+    pub const fn last(&self) -> Self {
+        Bitboard(self.0 & self.0.wrapping_neg())
+    }
 }
 
 const impl BitAnd for Bitboard {

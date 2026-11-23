@@ -39,7 +39,7 @@ impl<T, const N: usize> ArrayVec<T, N> {
 
     pub fn get(&self, idx: usize) -> T {
         if idx >= self.size {
-            panic!("Tried to get at illegal index in ArrayVec!");
+            panic!("Tried to get at illegal index {} in ArrayVec!", idx);
         }
 
         let elem = &self.data[idx] as *const T;
@@ -48,7 +48,7 @@ impl<T, const N: usize> ArrayVec<T, N> {
 
     pub fn get_borrow<'a>(&'a self, idx: usize) -> &'a T {
         if idx >= self.size {
-            panic!("Tried to get at illegal index in ArrayVec!");
+            panic!("Tried to get at illegal index {} in ArrayVec!", idx);
         }
 
         let elem = &self.data[idx];
@@ -56,7 +56,7 @@ impl<T, const N: usize> ArrayVec<T, N> {
     }
     pub fn get_borrow_mut<'a>(&'a mut self, idx: usize) -> &'a mut T {
         if idx >= self.size {
-            panic!("Tried to get at illegal index in ArrayVec!");
+            panic!("Tried to get at illegal index {} in ArrayVec!", idx);
         }
 
         let elem = &mut self.data[idx];

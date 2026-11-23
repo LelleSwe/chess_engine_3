@@ -320,7 +320,7 @@ impl From<Square> for u8 {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Eq)]
 pub struct Board {
     pub white_pawn: Bitboard,
     pub white_knight: Bitboard,
@@ -793,6 +793,29 @@ impl Display for Board {
             }
         }
         f.write_str(&out)
+    }
+}
+
+impl PartialEq for Board {
+    fn eq(&self, other: &Board) -> bool {
+        self.white_pawn == other.white_pawn
+            && self.white_knight == other.white_knight
+            && self.white_bishop == other.white_bishop
+            && self.white_rook == other.white_rook
+            && self.white_queen == other.white_queen
+            && self.white_king == other.white_king
+            && self.white_combined == other.white_combined
+            && self.black_pawn == other.black_pawn
+            && self.black_knight == other.black_knight
+            && self.black_bishop == other.black_bishop
+            && self.black_rook == other.black_rook
+            && self.black_queen == other.black_queen
+            && self.black_king == other.black_king
+            && self.black_combined == other.black_combined
+            && self.enp_square == other.enp_square
+            && self.white_castle == other.white_castle
+            && self.black_castle == other.black_castle
+            && self.player == other.player
     }
 }
 

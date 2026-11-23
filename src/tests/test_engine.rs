@@ -68,13 +68,13 @@ mod __ {
 
         let moves = ["b1c3", "b8c6", "c3b1", "c6b8"].map(|e| Move::from(e));
 
-        for &mov in moves.iter().cycle().take(9) {
+        for &mov in moves.iter().cycle().take(8) {
             engine.make_move(mov);
         }
         assert!(engine.is_3rep());
         engine.undo_move();
         assert!(!engine.is_3rep());
-        engine.make_move(moves[0]);
+        engine.make_move(moves[3]);
         assert!(engine.is_3rep());
     }
 
@@ -93,5 +93,60 @@ mod __ {
         assert_eq!("12", line);
         // assert_eq!("123", )
         panic!();
+    }
+
+    #[test]
+    // #[ignore = "reason"]
+    pub fn test_see() {
+        use crate::board::Square::*;
+        let board = Board::from_fen("7b/8/1QQQ1P2/7n/7k/5r2/5r2/K7 b - - 0 1");
+        let mov = Move::new(H5, F6);
+
+        let eval = DefaultMoveGen::see(&board, mov);
+        assert_eq!(100, eval);
+        // panic!("{}", eval)
+    }
+
+    #[test]
+    pub fn test_see_no_recap() {
+        use crate::board::Square::*;
+        let board = Board::from_fen("8/8/5P2/7n/7k/8/8/K7 b - - 0 1");
+        let mov = Move::new(H5, F6);
+
+        let eval = DefaultMoveGen::see(&board, mov);
+        assert_eq!(100, eval);
+        // panic!("{}", eval)
+    }
+
+    #[test]
+    pub fn test_see_1_recap() {
+        use crate::board::Square::*;
+        let board = Board::from_fen("8/8/1Q3P2/7n/7k/8/8/K7 b - - 0 1");
+        let mov = Move::new(H5, F6);
+
+        let eval = DefaultMoveGen::see(&board, mov);
+        assert_eq!(-200, eval);
+        // panic!("{}", eval)
+    }
+
+    #[test]
+    pub fn test_see_dont_recap() {
+        use crate::board::Square::*;
+        let board = Board::from_fen("7b/8/1Q3P2/7n/7k/8/8/K7 b - - 0 1");
+        let mov = Move::new(H5, F6);
+
+        let eval = DefaultMoveGen::see(&board, mov);
+        assert_eq!(100, eval);
+        // panic!("{}", eval)
+    }
+    #[test]
+    pub fn test_see_2_recap() {
+        use crate::board::Square::*;
+        let board = Board::from_fen("7b/8/1Q3P2/7n/7k/5R2/8/K7 b - - 0 1");
+        let mov = Move::new(H5, F6);
+
+        let eval = DefaultMoveGen::see(&board, mov);
+        assert_eq!(0, eval);
+        // panic!("{}", eval)
     }
 }
