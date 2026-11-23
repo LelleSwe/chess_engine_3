@@ -3,6 +3,7 @@ use core::{
     cmp::{
         Ord,
         Ordering::{self, *},
+        Reverse,
     },
     iter::{Iterator, from_fn},
 };
@@ -10,8 +11,8 @@ use core::{
 use crate::{
     arrayvec::ArrayVec,
     bitboard::Bitboard,
-    board::{Board, Player},
-    movegen::MoveGen,
+    board::{Board, Piece, Player},
+    movegen::{DefaultMoveGen, MoveGen},
     moves::{Move, MoveList},
 };
 
@@ -239,11 +240,11 @@ impl MoveKind {
     }
 }
 
-#[derive(Debug, PartialEq, Eq, Copy, Clone)]
-pub struct MoveWrap {
-    pub mov: Move,
-    pub score: i32,
-}
+// #[derive(Debug, PartialEq, Eq, Copy, Clone)]
+// pub struct MoveWrap {
+//     pub mov: Move,
+//     pub score: i32,
+// }
 
 #[derive(Debug, PartialEq, Eq, Copy, Clone)]
 enum Stage {
@@ -258,10 +259,10 @@ enum Stage {
 pub struct MultiList {
     stage: Stage,
     tt: Option<Move>,
-    captures: ArrayVec<MoveWrap, 256>,
+    captures: ArrayVec<(Move, i16, i16), 256>,
     cap_idx: usize,
     cap_gend: bool,
-    quiets: ArrayVec<MoveWrap, 256>,
+    quiets: ArrayVec<(Move, i16), 256>,
     qui_idx: usize,
     qui_gend: bool,
 }
@@ -278,14 +279,8 @@ impl MoveList for MultiList {
             return;
         }
         match self.stage == Stage::Quiet {
-            true => self.quiets.push(MoveWrap {
-                mov: elem,
-                score: 0,
-            }),
-            false => self.captures.push(MoveWrap {
-                mov: elem,
-                score: 0,
-            }),
+            true => self.quiets.push((elem, 0)),
+            false => self.captures.push((elem, 0, 0)),
         }
     }
     fn pop(&mut self) -> Move {
@@ -334,7 +329,7 @@ impl MultiList {
                 let mut i = 0;
                 while i < self.captures.size() {
                     let mw = self.captures.get_borrow_mut(i);
-                    let mov = mw.mov;
+                    let mov = mw.0;
                     let from = mov.from_sq();
                     let to = mov.to_sq();
 
@@ -343,17 +338,29 @@ impl MultiList {
 
                     let fromv = PIECE_VALUES[u8::from(fromp) as usize];
                     let tov = PIECE_VALUES[u8::from(top) as usize];
+                    mw.1 = 32 * tov - fromv;
 
-                    mw.score = (32 * tov - fromv) as i32;
+                    // maybe classing en passant as capture bad idea idk idc fuck en passant
+                    // if board.get_piece(Bitboard::from(mov.to_sq())) == Piece::NoPiece {
+                    //     mw.2 = 100;
+                    // } else {
+                    mw.2 = DefaultMoveGen::see(board, mov) as i16;
+                    // if mw.2 < 0 {
+                    //     eprintln!("we can lose it yeah? {}", mw.2);
+                    // }
+                    // }
                     i += 1;
                 }
-                self.captures.sort_unstable_by_key(|e| -e.score);
+                let cmp = |a: &(Move, i16, i16), b: &(Move, i16, i16)| match a.2.cmp(&b.2) {
+                    Greater => Greater,
+                    Less => Less,
+                    Equal => a.1.cmp(&b.1),
+                };
+                self.captures.sort_unstable_by(|a, b| cmp(a, b).reverse());
             }
 
-            if self.cap_idx < self.captures.size()
-            /*&& self.captures[self.cap_idx].score >= 0*/
-            {
-                let ret = Some(self.captures[self.cap_idx].mov);
+            if self.cap_idx < self.captures.size() && self.captures[self.cap_idx].2 >= 0 {
+                let ret = Some(self.captures[self.cap_idx].0);
                 self.cap_idx += 1;
                 return ret;
             } else {
@@ -367,16 +374,17 @@ impl MultiList {
                 let mut i = 0;
                 while i < self.quiets.size() {
                     let mw = self.quiets.get_borrow_mut(i);
-                    let mov = mw.mov;
+                    let mov = mw.0;
 
-                    mw.score = hh.score(mov, board.player) as i32;
+                    mw.1 = hh.score(mov, board.player) as i16;
                     i += 1;
                 }
-                self.quiets.sort_unstable_by_key(|e| -e.score);
+                self.quiets.sort_unstable_by_key(|e| -e.1);
             }
 
             if self.qui_idx < self.quiets.size() {
-                let ret = Some(self.quiets[self.qui_idx].mov);
+                let ret = Some(self.quiets[self.qui_idx].0);
+
                 self.qui_idx += 1;
                 return ret;
             } else {
@@ -384,15 +392,15 @@ impl MultiList {
             }
         }
 
-        // if self.stage == Stage::BadCapture {
-        //     if self.cap_idx < self.captures.size() {
-        //         let ret = Some(self.captures[self.cap_idx].mov);
-        //         self.cap_idx += 1;
-        //         return ret;
-        //     } else {
-        //         self.stage = Stage::Done
-        //     }
-        // }
+        if self.stage == Stage::BadCapture {
+            if self.cap_idx < self.captures.size() {
+                let ret = Some(self.captures[self.cap_idx].0);
+                self.cap_idx += 1;
+                return ret;
+            } else {
+                self.stage = Stage::Done
+            }
+        }
 
         None
     }
@@ -411,10 +419,10 @@ impl MultiList {
     }
 
     pub fn captures(&self) -> impl Iterator<Item = Move> {
-        self.captures.iter().map(|e| e.mov.clone())
+        self.captures.iter().map(|e| e.0)
     }
 
     pub fn quiets(&self) -> impl Iterator<Item = Move> {
-        self.quiets.iter().map(|e| e.mov.clone())
+        self.quiets.iter().map(|e| e.0)
     }
 }

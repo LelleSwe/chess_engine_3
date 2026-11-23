@@ -171,6 +171,7 @@ impl<MG: MoveGen> Engine<MG> {
             let mut score = 0;
 
             // lmr
+            // I should change these conditions shouldn't I
             if move_list.is_quiet() && move_count >= 6 {
                 let reduction = 0.5 + f32::ln(depth as f32) * f32::ln(move_count as f32) / 3.;
                 score = Self::negate_score(self.alpha_beta::<false, false>(

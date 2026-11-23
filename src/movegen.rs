@@ -1313,19 +1313,25 @@ impl DefaultMoveGen {
         let mut player = !board.player;
 
         let mut gain = [0; 32];
-        gain[0] = VALUES[board.get_piece(Bitboard::from(sq)) as usize - 1];
+
+        let initpc = board.get_piece(Bitboard::from(init.to_sq()));
+        gain[0] = if initpc != Piece::NoPiece {
+            VALUES[initpc as usize - 1]
+        } else {
+            100
+        };
         gain[1] = VALUES[initattack as usize - 1] - gain[0];
         occ ^= from;
         let mut d = 1;
         while let Some((val, pc)) = Self::least_valuable_seer(board, occ, sq, player) {
-            eprintln!("{}", val);
+            // eprintln!("{}", val);
             d += 1;
             gain[d] = val - gain[d - 1];
             occ ^= pc;
             player = !player;
         }
-        #[cfg(test)]
-        dbg!(&gain);
+        // #[cfg(test)]
+        // dbg!(&gain);
 
         d -= 1;
         while d > 0 {

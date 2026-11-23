@@ -90,9 +90,9 @@ mod __ {
         // assert_eq!(0, engine.statis.best_score());
         let line = format!("{}", engine.statis.pv_table);
         println!("{}", engine.statis.pv_table);
-        assert_eq!("12", line);
+        assert_eq!("h1g1 h3g3 g1h1 g3h3 h1g1 h3g3 g1h1 g3h3", line);
         // assert_eq!("123", )
-        panic!();
+        // panic!();
     }
 
     #[test]
@@ -147,6 +147,17 @@ mod __ {
 
         let eval = DefaultMoveGen::see(&board, mov);
         assert_eq!(0, eval);
+        // panic!("{}", eval)
+    }
+
+    #[test]
+    pub fn test_see_undefended() {
+        use crate::board::Square::*;
+        let board = Board::from_fen("8/8/5P2/7n/7k/8/8/K7 b - - 0 1");
+        let mov = Move::new(H5, F6);
+
+        let eval = DefaultMoveGen::see(&board, mov);
+        assert_eq!(100, eval);
         // panic!("{}", eval)
     }
 }
