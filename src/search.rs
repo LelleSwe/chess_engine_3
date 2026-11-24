@@ -289,16 +289,17 @@ impl<MG: MoveGen> Engine<MG> {
     }
 }
 
+const MAXPVSIZE: usize = 1024;
 pub struct PVTable {
-    inner: [[Move; 256]; 256],
-    len: [usize; 256],
+    inner: [[Move; MAXPVSIZE]; MAXPVSIZE],
+    len: [usize; MAXPVSIZE],
 }
 
 impl PVTable {
     pub fn new() -> Self {
         Self {
-            inner: [[Move::null(); 256]; 256],
-            len: [0; 256],
+            inner: [[Move::null(); MAXPVSIZE]; MAXPVSIZE],
+            len: [0; MAXPVSIZE],
         }
     }
 
