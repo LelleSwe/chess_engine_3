@@ -229,7 +229,7 @@ impl<MG: MoveGen> Engine<MG> {
                     self.statis.pv_table.push(mov, plies);
                 }
             }
-            if score > beta {
+            if score >= beta {
                 self.tt.set(
                     self.get_board().hash,
                     best_score,
