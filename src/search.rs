@@ -157,6 +157,13 @@ impl<MG: MoveGen> Engine<MG> {
                 tt_move = Some(entry.best_move);
             }
         }
+        let static_eval = eval(self.get_movegen().unwrap(), self.get_board());
+        let rfp_margin = 150 * depth;
+        // nmp didn't seem work, so let's try rfp instead
+        // update that shit worked, +64 elo
+        if !PV && !in_check && static_eval >= beta + rfp_margin {
+            return static_eval;
+        }
 
         let mut best_move = Move::null();
         let mut move_list = MultiList::new(tt_move);
