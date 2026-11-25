@@ -221,12 +221,22 @@ impl<MG: MoveGen> Engine<MG> {
             }
             if score > best_score {
                 best_score = score;
-                best_move = mov;
-                if ROOT {
-                    self.statis.best_move = best_move;
-                }
-                if PV {
-                    self.statis.pv_table.push(mov, plies);
+                if score > alpha {
+                    alpha = score;
+                    best_move = mov;
+                    if ROOT {
+                        self.statis.best_move = best_move;
+                    }
+                    if PV {
+                        self.statis.pv_table.push(mov, plies);
+                    }
+                    self.tt.set(
+                        self.get_board().hash,
+                        best_score,
+                        depth as i16,
+                        best_move,
+                        NodeType::Alpha,
+                    );
                 }
             }
             if score >= beta {
@@ -249,16 +259,6 @@ impl<MG: MoveGen> Engine<MG> {
                 if !ROOT {
                     return score;
                 }
-            }
-            if score > alpha {
-                alpha = score;
-                self.tt.set(
-                    self.get_board().hash,
-                    best_score,
-                    depth as i16,
-                    best_move,
-                    NodeType::Alpha,
-                );
             }
         }
 
