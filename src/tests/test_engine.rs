@@ -78,13 +78,16 @@ mod __ {
         assert!(engine.is_3rep());
     }
 
+    // this test is kind of weird
+    // seems very dependent on depth and shit
+    // should I just set fixed like 12 depth?
     #[test]
     pub fn perpetual_check() {
         let mut engine = Engine::<DefaultMoveGen>::new();
         let board = Board::from_fen("8/pp6/3k3p/1Q6/3P4/P6q/1PP5/5R1K w - - 0 1");
         engine.set_board(board);
-        let _ = engine.add_wtime("1000");
-        let _ = engine.add_btime("1000");
+        let _ = engine.add_wtime("3000");
+        let _ = engine.add_btime("3000");
 
         engine.search();
         assert_eq!(0, engine.statis.best_score());

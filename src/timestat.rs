@@ -24,7 +24,9 @@ pub struct TimeStat {
     timer: Option<Instant>,
     soft_deadline: Option<Instant>,
     hard_deadline: Option<Instant>,
-    pub pv_table: PVTable,
+    // I think this thing kind of big, so  that why stack overflow
+    // guess make sense 2mb extra on stack in tests causes issues?
+    pub pv_table: Box<PVTable>,
 }
 
 impl TimeStat {
@@ -48,7 +50,7 @@ impl TimeStat {
             timer: None,
             soft_deadline: None,
             hard_deadline: None,
-            pv_table: PVTable::new(),
+            pv_table: Box::new(PVTable::new()),
         }
     }
 
