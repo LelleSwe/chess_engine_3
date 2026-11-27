@@ -166,8 +166,9 @@ impl<MG: MoveGen> Engine<MG> {
         tot
     }
 
-    /// size in bytes
-    pub fn set_tt_size(&mut self, size: usize) {
+    /// size in mibibytes
+    pub fn set_tt_size(&mut self, mut size: usize) {
+        size <<= 20;
         let amount = size / size_of::<TTEntry>();
         let rounded: usize = {
             let width = usize::BITS - 1 - amount.leading_zeros();

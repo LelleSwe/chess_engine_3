@@ -8,6 +8,7 @@ use crate::{
 };
 
 pub fn uci() {
+    let mut tt_size = 16;
     let mut engine: Engine<DefaultMoveGen> = Engine::new();
     let mut best_move = Move::null();
 
@@ -25,7 +26,10 @@ pub fn uci() {
         match arg1 {
             "uci" => {
                 println!("id name bengan bot 3\nid author Leonard Jarlskog");
-                println!("option name Hash type spin default 128 min 1 max 512");
+                println!(
+                    "option name Hash type spin default {} min 1 max 512",
+                    tt_size
+                );
                 println!("uciok");
             }
             "print" => {
@@ -58,7 +62,8 @@ pub fn uci() {
                                     .map(|e| usize::from_str_radix(e, 10).ok())
                                     .flatten()
                                     .unwrap_or(0);
-                                engine.set_tt_size(value << 20);
+                                tt_size = value;
+                                engine.set_tt_size(tt_size);
                             }
                         }
                         _ => (),
