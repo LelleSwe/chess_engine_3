@@ -1,6 +1,6 @@
 use core::fmt::Display;
 
-use crate::{moves::Move, zobrist::Zobrist};
+use crate::{engine::Engine, movegen::DefaultMoveGen, moves::Move, zobrist::Zobrist};
 
 pub struct TranspositionTable {
     pub table: Vec<TTEntry>,
@@ -79,12 +79,13 @@ impl TranspositionTable {
         depth: i16,
         best_move: Move,
         node_type: NodeType,
+        plies: i32,
     ) {
         let exist = self.get(hash);
         if !exist.is_some_and(|e| e.depth > depth) {
             let mut entry = TTEntry {
                 hash,
-                score,
+                score: Self::score_to_tt(score, plies),
                 depth,
                 best_move,
                 node_type,
@@ -97,5 +98,24 @@ impl TranspositionTable {
             // unsafe { *self.table.get_unchecked_mut(hash.0 as usize & self.mask) = entry };
             *self.table.get_mut(hash.0 as usize & self.mask).unwrap() = entry;
         }
+    }
+
+    pub fn score_to_tt(score: i32, plies: i32) -> i32 {
+        if Engine::<DefaultMoveGen>::is_mating_score(score) {
+            return score + plies;
+        }
+        if Engine::<DefaultMoveGen>::gets_mated_score(score) {
+            return score - plies;
+        }
+        score
+    }
+    pub fn tt_to_score(score: i32, plies: i32) -> i32 {
+        if Engine::<DefaultMoveGen>::is_mating_score(score) {
+            return score - plies;
+        }
+        if Engine::<DefaultMoveGen>::gets_mated_score(score) {
+            return score + plies;
+        }
+        score
     }
 }

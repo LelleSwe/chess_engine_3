@@ -10,7 +10,7 @@ use crate::{
     movegen::{DefaultMoveGen, MoveGen},
     moves::{Move, MoveList},
     mvvlvabfhh::{HHData, MVVLVAMoveList, MultiList},
-    transtable::NodeType,
+    transtable::{NodeType, TranspositionTable},
 };
 
 pub const CHECKMATE: i32 = -100_000;
@@ -137,14 +137,14 @@ impl<MG: MoveGen> Engine<MG> {
         let mut best_score = CHECKMATE;
         let mut tt_move = None;
         if let Some(entry) = self.tt.get(self.get_board().hash) {
-            let forced = entry.score;
+            let forced = TranspositionTable::tt_to_score(entry.score, plies as i32);
             if entry.depth >= depth as i16 {
                 if !ROOT && !PV {
                     if entry.node_type == NodeType::Exact
                         || (entry.node_type == NodeType::Beta && forced >= beta)
                         || (entry.node_type == NodeType::Alpha && forced < alpha)
                     {
-                        return Ok(entry.score);
+                        return Ok(forced);
                     }
                 }
             }
@@ -238,6 +238,7 @@ impl<MG: MoveGen> Engine<MG> {
                     depth as i16,
                     best_move,
                     NodeType::Beta,
+                    plies as i32,
                 );
                 if move_list.is_quiet() {
                     let bonus = depth * depth;
@@ -268,6 +269,7 @@ impl<MG: MoveGen> Engine<MG> {
             depth as i16,
             best_move,
             nodetype,
+            plies as i32,
         );
 
         if ROOT {
