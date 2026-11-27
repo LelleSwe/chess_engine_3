@@ -8,7 +8,7 @@ use crate::{
     engine::Engine,
     eval::eval,
     movegen::{DefaultMoveGen, MoveGen},
-    moves::Move,
+    moves::{Move, MoveList},
     mvvlvabfhh::{HHData, MVVLVAMoveList, MultiList},
     transtable::NodeType,
 };
@@ -109,9 +109,7 @@ impl<MG: MoveGen> Engine<MG> {
         mut depth: i32,
         plies: usize,
     ) -> Result<i32, ()> {
-        // if PV {
         self.statis.pv_table.set_plies(plies);
-        // }
         // 3-fold repetition detection
         if self.is_3rep() {
             return Ok(0);
@@ -153,6 +151,8 @@ impl<MG: MoveGen> Engine<MG> {
             // seemingly loses elo?
             // not really sure why it's spitting null moves, but whatever
             // +18 elo to not put tt in depth check
+            // okay so if no move raises alpha in search,
+            // then no best move to store in tt, hence null move. Explains a lot
             if !entry.best_move.is_null() {
                 tt_move = Some(entry.best_move);
             }
@@ -248,7 +248,6 @@ impl<MG: MoveGen> Engine<MG> {
                     let bonus = depth * depth;
                     self.search.hh.update(mov, self.get_board().player, bonus);
 
-                    // let penalty = 300 * depth - 20;
                     for mov in move_list.quiets().take_while(|&e| e != best_move) {
                         self.search.hh.update(mov, self.get_board().player, -bonus);
                     }

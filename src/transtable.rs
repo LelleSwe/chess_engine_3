@@ -1,3 +1,5 @@
+use core::fmt::Display;
+
 use crate::{moves::Move, zobrist::Zobrist};
 
 pub struct TranspositionTable {
@@ -10,6 +12,17 @@ pub enum NodeType {
     Exact,
     Alpha,
     Beta,
+}
+
+impl Display for NodeType {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let write = match self {
+            Self::Exact => "Exact",
+            Self::Alpha => "Alpha",
+            Self::Beta => "Beta",
+        };
+        f.write_str(write)
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -69,13 +82,17 @@ impl TranspositionTable {
     ) {
         let exist = self.get(hash);
         if !exist.is_some_and(|e| e.depth > depth) {
-            let entry = TTEntry {
+            let mut entry = TTEntry {
                 hash,
                 score,
                 depth,
                 best_move,
                 node_type,
             };
+            // grasping at straws but maybe this fixes bug idk
+            if exist.is_some_and(|e| e.hash == hash) && best_move == Move::null() {
+                entry.best_move = exist.unwrap().best_move;
+            }
             // unsafe { *self.table.get_unchecked_mut(hash.0 as usize & self.mask) = entry };
             *self.table.get_mut(hash.0 as usize & self.mask).unwrap() = entry;
         }
