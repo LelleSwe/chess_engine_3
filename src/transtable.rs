@@ -90,6 +90,7 @@ impl TranspositionTable {
                 node_type,
             };
             // grasping at straws but maybe this fixes bug idk
+            // update didn't fix, but still +15 elo so we ball ig
             if exist.is_some_and(|e| e.hash == hash) && best_move == Move::null() {
                 entry.best_move = exist.unwrap().best_move;
             }

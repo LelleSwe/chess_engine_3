@@ -168,6 +168,7 @@ impl<MG: MoveGen> Engine<MG> {
         let mut best_move = Move::null();
         let mut move_list = MultiList::new(tt_move);
         let mut move_count = 0;
+        let mut alpha_raised = false;
         while let Some(mov) = move_list.next(
             self.get_board(),
             self.get_movegen().unwrap(),
@@ -219,6 +220,7 @@ impl<MG: MoveGen> Engine<MG> {
             if score > best_score {
                 best_score = score;
                 if score > alpha {
+                    alpha_raised = true;
                     alpha = score;
                     best_move = mov;
                     if ROOT {
@@ -227,13 +229,6 @@ impl<MG: MoveGen> Engine<MG> {
                     if PV {
                         self.statis.pv_table.push(mov, plies);
                     }
-                    self.tt.set(
-                        self.get_board().hash,
-                        best_score,
-                        depth as i16,
-                        best_move,
-                        NodeType::Alpha,
-                    );
                 }
             }
             if score >= beta {
@@ -262,13 +257,19 @@ impl<MG: MoveGen> Engine<MG> {
             best_score = 0
         }
 
+        let nodetype = if alpha_raised {
+            NodeType::Exact
+        } else {
+            NodeType::Alpha
+        };
         self.tt.set(
             self.get_board().hash,
             best_score,
             depth as i16,
             best_move,
-            NodeType::Exact,
+            nodetype,
         );
+
         if ROOT {
             // dbg!(&self.statis.pv_table.len);
         }
