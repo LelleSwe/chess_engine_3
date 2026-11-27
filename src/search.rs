@@ -40,7 +40,10 @@ impl<MG: MoveGen> Engine<MG> {
                 break;
             }
             self.statis.set_depth(depth);
-            let score = self.alpha_beta::<true, true>(CHECKMATE, -CHECKMATE, depth, 0);
+            let score = match self.alpha_beta::<true, true>(CHECKMATE, -CHECKMATE, depth, 0) {
+                Ok(s) => s,
+                Err(()) => break,
+            };
             let curr_best_move = self.statis.best_move;
 
             if self.statis.should_search {
@@ -62,9 +65,9 @@ impl<MG: MoveGen> Engine<MG> {
         best_move
     }
 
-    pub fn quiescence_search(&mut self, mut alpha: i32, beta: i32) -> i32 {
+    pub fn quiescence_search(&mut self, mut alpha: i32, beta: i32) -> Result<i32, ()> {
         if !self.statis.should_search || self.statis.node_probe() {
-            return alpha;
+            return Err(());
         }
         self.statis.increment_nodes();
 
@@ -72,7 +75,7 @@ impl<MG: MoveGen> Engine<MG> {
         self.ensure_movegen();
         let mut best_score = eval(self.get_movegen().unwrap(), self.get_board());
         if best_score >= beta {
-            return best_score;
+            return Ok(best_score);
         }
         if best_score > alpha {
             alpha = best_score;
@@ -81,25 +84,22 @@ impl<MG: MoveGen> Engine<MG> {
         let move_list = MVVLVAMoveList::new(self.get_board(), self.get_movegen().unwrap());
         for mov in move_list.iter() {
             self.make_move(*mov);
-            let score = Self::negate_score(self.quiescence_search(-beta, -alpha));
+            let score = Self::negate_score(self.quiescence_search(-beta, -alpha)?);
             self.undo_move();
 
-            if !self.statis.should_search {
-                return best_score;
-            }
             if score > best_score {
                 best_score = score;
                 if score > alpha {
                     alpha = score;
                     if score > beta {
-                        return score;
+                        return Ok(score);
                     }
                 }
             }
         }
 
         // eval(self.get_movegen().unwrap(), self.get_board())
-        best_score
+        Ok(best_score)
     }
 
     pub fn alpha_beta<const PV: bool, const ROOT: bool>(
@@ -108,16 +108,16 @@ impl<MG: MoveGen> Engine<MG> {
         beta: i32,
         mut depth: i32,
         plies: usize,
-    ) -> i32 {
+    ) -> Result<i32, ()> {
         // if PV {
         self.statis.pv_table.set_plies(plies);
         // }
         // 3-fold repetition detection
         if self.is_3rep() {
-            return 0;
+            return Ok(0);
         }
         if self.get_board().move50 == 100 {
-            return 0;
+            return Ok(0);
         }
 
         let in_check = DefaultMoveGen::in_check(self.get_board());
@@ -126,7 +126,7 @@ impl<MG: MoveGen> Engine<MG> {
         }
 
         if !self.statis.should_search || self.statis.node_probe() {
-            return alpha;
+            return Err(());
         }
         self.statis.increment_nodes();
 
@@ -146,7 +146,7 @@ impl<MG: MoveGen> Engine<MG> {
                         || (entry.node_type == NodeType::Beta && forced >= beta)
                         || (entry.node_type == NodeType::Alpha && forced < alpha)
                     {
-                        return entry.score;
+                        return Ok(entry.score);
                     }
                 }
             }
@@ -162,7 +162,7 @@ impl<MG: MoveGen> Engine<MG> {
         // nmp didn't seem work, so let's try rfp instead
         // update that shit worked, +64 elo
         if !PV && !in_check && static_eval >= beta + rfp_margin {
-            return static_eval;
+            return Ok(static_eval);
         }
 
         let mut best_move = Move::null();
@@ -186,14 +186,14 @@ impl<MG: MoveGen> Engine<MG> {
                     -alpha,
                     depth - 1 - reduction as i32,
                     plies + 1,
-                ));
+                )?);
                 if score > alpha {
                     score = Self::negate_score(self.alpha_beta::<false, false>(
                         -alpha - 1,
                         -alpha,
                         depth - 1,
                         plies + 1,
-                    ));
+                    )?);
                 }
             } else
             // null-window pvs
@@ -203,7 +203,7 @@ impl<MG: MoveGen> Engine<MG> {
                     -alpha,
                     depth - 1,
                     plies + 1,
-                ));
+                )?);
             }
             // full window pvs
             if PV && (move_count == 1 || score > alpha) {
@@ -212,13 +212,10 @@ impl<MG: MoveGen> Engine<MG> {
                     -alpha,
                     depth - 1,
                     plies + 1,
-                ));
+                )?);
             }
             self.undo_move();
 
-            if !self.statis.should_search {
-                return best_score;
-            }
             if score > best_score {
                 best_score = score;
                 if score > alpha {
@@ -257,7 +254,7 @@ impl<MG: MoveGen> Engine<MG> {
                     }
                 }
                 if !ROOT {
-                    return score;
+                    return Ok(score);
                 }
             }
         }
@@ -277,7 +274,7 @@ impl<MG: MoveGen> Engine<MG> {
             // dbg!(&self.statis.pv_table.len);
         }
 
-        best_score
+        Ok(best_score)
     }
 
     pub fn gets_mated_score(score: i32) -> bool {
