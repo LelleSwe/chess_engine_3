@@ -244,7 +244,9 @@ impl<MG: MoveGen> Engine<MG> {
                     plies as i32,
                 );
                 if move_list.is_quiet() {
-                    let bonus = depth * depth;
+                    // ciekce in discord said depth^2 was ass so we're trying his idea instead
+                    // okay linear was like +16 over quadratic we ball
+                    let bonus = (300 * depth - 300).min(2500);
                     self.search.hh.update(mov, self.get_board().player, bonus);
 
                     for mov in move_list.quiets().take_while(|&e| e != best_move) {
