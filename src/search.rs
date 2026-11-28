@@ -91,7 +91,7 @@ impl<MG: MoveGen> Engine<MG> {
                 best_score = score;
                 if score > alpha {
                     alpha = score;
-                    if score > beta {
+                    if score >= beta {
                         return Ok(score);
                     }
                 }
@@ -129,9 +129,9 @@ impl<MG: MoveGen> Engine<MG> {
         self.statis.increment_nodes();
 
         self.ensure_movegen();
-        if depth == 0 {
+        if depth <= 0 {
             return self.quiescence_search(alpha, beta);
-            // return eval(self.get_movegen().unwrap(), self.get_board());
+            // return Ok(eval(self.get_movegen().unwrap(), self.get_board()));
         }
 
         let mut best_score = CHECKMATE;
@@ -167,7 +167,7 @@ impl<MG: MoveGen> Engine<MG> {
 
         let mut best_move = Move::null();
         let mut move_list = MultiList::new(tt_move);
-        let mut move_count = 0;
+        let mut move_count: i32 = 0;
         let mut alpha_raised = false;
         while let Some(mov) = move_list.next(
             self.get_board(),
@@ -180,12 +180,15 @@ impl<MG: MoveGen> Engine<MG> {
 
             // lmr
             // I should change these conditions shouldn't I
-            if move_list.is_quiet() && move_count >= 6 {
-                let reduction = 0.5 + f32::ln(depth as f32) * f32::ln(move_count as f32) / 3.;
+            if depth >= 3 && move_count > 4 {
+                // let's try this, see what happens
+                let base = (512 + depth.ilog2() as i32 * move_count.ilog2() as i32 * 384) / 1024;
+                let reduction =
+                    (base - in_check as i32 - PV as i32 - move_list.is_capture() as i32).max(0);
                 score = Self::negate_score(self.alpha_beta::<false, false>(
                     -alpha - 1,
                     -alpha,
-                    depth - 1 - reduction as i32,
+                    depth - 1 - reduction,
                     plies + 1,
                 )?);
                 if score > alpha {
