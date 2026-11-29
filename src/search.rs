@@ -8,14 +8,12 @@ use crate::{
     engine::Engine,
     eval::eval,
     movegen::{DefaultMoveGen, MoveGen},
-    moves::{Move, MoveList},
+    moves::Move,
     mvvlvabfhh::{HHData, MVVLVAMoveList, MultiList},
     transtable::{NodeType, TranspositionTable},
 };
 
 pub const CHECKMATE: i32 = -100_000;
-const MOVESCORES: bool = false;
-const MOVESCORES2: bool = false;
 
 pub struct SearchData {
     pub hh: HHData,
@@ -32,7 +30,6 @@ impl<MG: MoveGen> Engine<MG> {
 
         let mut depth = self.statis.search_depth.unwrap_or(1) as i32;
         let mut best_move = Move::null();
-        let mut best_score = CHECKMATE;
         self.statis.should_search = true;
         while !self.statis.soft_deadline_passed() && !self.statis.passed_depth(depth as i64) {
             // in some cases we can fully exhaust the search space, and need to break early
@@ -49,7 +46,6 @@ impl<MG: MoveGen> Engine<MG> {
             if self.statis.should_search {
                 depth += 1;
                 best_move = curr_best_move;
-                best_score = score;
                 self.statis.set_best_score(score);
                 self.statis.print_status();
             }
@@ -81,6 +77,15 @@ impl<MG: MoveGen> Engine<MG> {
             alpha = best_score;
         }
 
+        // let mut move_list = MultiList::new(None);
+        // move_list.skip_quiets();
+        // // move_list.skip_bad_capts();
+        // // move_list.set_bad_see_cut(-100);
+        // while let Some(mov) = move_list.next(
+        //     self.get_board(),
+        //     self.get_movegen().unwrap(),
+        //     &self.search.hh,
+        // ) {
         let move_list = MVVLVAMoveList::new(self.get_board(), self.get_movegen().unwrap());
         for mov in move_list.iter() {
             self.make_move(*mov);

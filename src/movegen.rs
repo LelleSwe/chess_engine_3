@@ -1157,7 +1157,7 @@ impl DefaultMoveGen {
         // warr: &mut ArrayVec<(i16, Bitboard), 8>,
         // barr: &mut ArrayVec<(i16, Bitboard), 8>,
     ) -> Bitboard {
-        const VALUES: [i16; 6] = [100, 300, 300, 500, 900, 0];
+        // const VALUES: [i16; 6] = [100, 300, 300, 500, 900, 0];
         let mut ret = Bitboard(0);
         // pawns
         ret |= BLACK_PAWN_ATTACKS[sq as usize] & board.white_pawn;
@@ -1340,6 +1340,130 @@ impl DefaultMoveGen {
         }
 
         gain[0]
+    }
+
+    pub fn see_threshold(board: &Board, init: Move, thres: i32) -> bool {
+        const VALUES: [i32; 6] = [100, 300, 300, 500, 900, 0];
+
+        let sq = init.to_sq();
+        let mut occ = (board.white_combined | board.black_combined) & !Bitboard::from(init.to_sq());
+        let from = Bitboard::from(init.from_sq());
+        let initattack = board.get_piece(from);
+        let mut player = !board.player;
+
+        let initpc = board.get_piece(Bitboard::from(init.to_sq()));
+        let mut score = if initpc != Piece::NoPiece {
+            VALUES[initpc as usize - 1]
+        } else {
+            100
+        } - thres;
+        if score < 0 {
+            return false;
+        }
+        score -= VALUES[initattack as usize - 1];
+        occ ^= from;
+        if score >= 0 {
+            return true;
+        }
+        // let mut attadef = Self::seers(board, sq, occ);
+
+        let mut king_found = false;
+        while let Some((val, pc)) = Self::least_valuable_seer(board, occ, sq, player) {
+            // if score >= 0 && king_found {
+            //     player = !player;
+            //     break;
+            // }
+            // if val == 900 {
+            //     king_found = true;
+            // }
+
+            // eprintln!("{}", val);
+            score = -score - 1 - val;
+            occ ^= pc;
+            player = !player;
+            if score >= 0 {
+                break;
+            }
+        }
+        // #[cfg(test)]
+        // dbg!(&gain);
+
+        player != board.player
+    }
+
+    pub fn pin_idea(board: &Board, king_sq: Square, player: Player) -> Bitboard {
+        /*
+         * okay hear me out
+         * we start from square, and superpiece the rays out
+         * so occ := (all pieces)
+         * and set p0 := sum (all sliding squares of (king_sq, occ))
+         * then we do potpin := p0 & (our combined_bb)
+         * and occ' := occ ^ potpin
+         * then we compute p1 := (all sliding squares of (king_sq, occ'))
+         * and pin := 0
+         * and finally for sq in (bitscan p1) do
+         *   pin |= (between (king_sq, sq)) & potpin
+         * done
+         * ofc the fuckers have to be filtered by (bishops | queens) and (rooks | queens)
+         * */
+        let opp = board.player == player;
+        let (bishops, rooks, queens, combined) = match opp {
+            true => (
+                board.get_bishops::<true>(),
+                board.get_rooks::<true>(),
+                board.get_queens::<true>(),
+                board.get_combineds::<false>(),
+            ),
+            false => (
+                board.get_bishops::<false>(),
+                board.get_rooks::<false>(),
+                board.get_queens::<false>(),
+                board.get_combineds::<true>(),
+            ),
+        };
+        let king_bb = Bitboard::from(king_sq);
+        let mut occ = board.get_all() & !king_bb;
+
+        let p0 =
+            Self::hyperbola_quintessence(occ, king_bb, HYPQUINMASKS[king_sq as usize].diagonal)
+                | Self::hyperbola_quintessence(
+                    occ,
+                    king_bb,
+                    HYPQUINMASKS[king_sq as usize].anti_diagonal,
+                )
+                | Self::hyperbola_quintessence(occ, king_bb, HYPQUINMASKS[king_sq as usize].file)
+                | Self::hyperbola_quintessence_rank(
+                    occ,
+                    king_bb,
+                    HYPQUINMASKS[king_sq as usize].rank,
+                );
+        let potpin = p0 & combined;
+        occ ^= potpin;
+        // eprintln!("potin?\n{}", potpin);
+
+        let p1ad =
+            (Self::hyperbola_quintessence(occ, king_bb, HYPQUINMASKS[king_sq as usize].diagonal)
+                | Self::hyperbola_quintessence(
+                    occ,
+                    king_bb,
+                    HYPQUINMASKS[king_sq as usize].anti_diagonal,
+                ))
+                & (bishops | queens);
+        let p1rf =
+            (Self::hyperbola_quintessence(occ, king_bb, HYPQUINMASKS[king_sq as usize].file)
+                | Self::hyperbola_quintessence_rank(
+                    occ,
+                    king_bb,
+                    HYPQUINMASKS[king_sq as usize].rank,
+                ))
+                & (rooks | queens);
+
+        let mut pinned = Bitboard(0);
+        for pin in p1ad | p1rf {
+            pinned |= BETWEEN_SQUARES[king_sq as usize][pin.bitscan_lsb() as usize] & potpin;
+        }
+
+        pinned
     }
 }
 

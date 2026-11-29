@@ -262,9 +262,12 @@ pub struct MultiList {
     captures: ArrayVec<(Move, i16, i16), 256>,
     cap_idx: usize,
     cap_gend: bool,
+    skip_bad: bool,
+    bad_see_cut: i16,
     quiets: ArrayVec<(Move, i16), 256>,
     qui_idx: usize,
     qui_gend: bool,
+    skip_quiet: bool,
 }
 
 impl MoveList for MultiList {
@@ -309,9 +312,12 @@ impl MultiList {
             captures: ArrayVec::new(),
             cap_idx: 0,
             cap_gend: false,
+            skip_bad: false,
+            bad_see_cut: 0,
             quiets: ArrayVec::new(),
             qui_gend: false,
             qui_idx: 0,
+            skip_quiet: false,
         }
     }
 
@@ -344,7 +350,10 @@ impl MultiList {
                     // if board.get_piece(Bitboard::from(mov.to_sq())) == Piece::NoPiece {
                     //     mw.2 = 100;
                     // } else {
-                    mw.2 = DefaultMoveGen::see(board, mov) as i16;
+                    if !self.skip_bad {
+                        mw.2 = DefaultMoveGen::see(board, mov) as i16;
+                        // mw.2 = DefaultMoveGen::see_threshold(board, mov, 0) as i16;
+                    }
                     // if mw.2 < 0 {
                     //     eprintln!("we can lose it yeah? {}", mw.2);
                     // }
@@ -359,13 +368,18 @@ impl MultiList {
                 self.captures.sort_unstable_by(|a, b| cmp(a, b).reverse());
             }
 
-            if self.cap_idx < self.captures.size() && self.captures[self.cap_idx].2 >= 0 {
+            if self.cap_idx < self.captures.size()
+                && self.captures[self.cap_idx].2 >= self.bad_see_cut
+            {
                 let ret = Some(self.captures[self.cap_idx].0);
                 self.cap_idx += 1;
                 return ret;
             } else {
                 self.stage = Stage::Quiet
             }
+        }
+        if self.stage == Stage::Quiet && self.skip_quiet {
+            self.stage = Stage::BadCapture;
         }
         if self.stage == Stage::Quiet {
             if !self.qui_gend {
@@ -392,6 +406,9 @@ impl MultiList {
             }
         }
 
+        if self.stage == Stage::BadCapture && self.skip_bad {
+            self.stage = Stage::Done;
+        }
         if self.stage == Stage::BadCapture {
             if self.cap_idx < self.captures.size() {
                 let ret = Some(self.captures[self.cap_idx].0);
@@ -424,5 +441,17 @@ impl MultiList {
 
     pub fn quiets(&self) -> impl Iterator<Item = Move> {
         self.quiets.iter().map(|e| e.0)
+    }
+
+    pub fn skip_quiets(&mut self) {
+        self.skip_quiet = true
+    }
+
+    pub fn skip_bad_capts(&mut self) {
+        self.skip_bad = true
+    }
+
+    pub fn set_bad_see_cut(&mut self, score: i16) {
+        self.bad_see_cut = score
     }
 }

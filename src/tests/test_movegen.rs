@@ -1,10 +1,11 @@
-use crate::bitboard::Bitboard;
 #[cfg(test)]
 use crate::{
-    board::{Board, Square},
+    bitboard::Bitboard,
+    board::{Board, Player::*, Square::*},
     movegen::{DefaultMoveGen, HYPQUINMASKS, MoveGen},
     moves::{DefaultMoveList, Move, MoveList},
 };
+#[cfg(test)]
 const FULL: Bitboard = Bitboard::full();
 
 #[test]
@@ -21,8 +22,8 @@ pub fn pawn_push_white() {
     move_list.sort_unstable();
 
     let mut expected = DefaultMoveList::new();
-    expected.push(Move::new(Square::E2, Square::E4));
-    expected.push(Move::new(Square::E2, Square::E3));
+    expected.push(Move::new(E2, E4));
+    expected.push(Move::new(E2, E3));
     expected.sort_unstable();
 
     assert_eq!(expected, move_list);
@@ -94,7 +95,7 @@ pub fn rook_king_checked() {
 
     movegen.rook_moves::<DefaultMoveList, false>(&board, &mut move_list, FULL);
     assert_eq!(1, move_list.len());
-    assert_eq!(Move::new(Square::G5, Square::E5), move_list.pop());
+    assert_eq!(Move::new(G5, E5), move_list.pop());
 }
 
 #[test]
@@ -112,7 +113,7 @@ pub fn rook_king_checked_block() {
     movegen.rook_moves::<DefaultMoveList, false>(&board, &mut move_list, FULL);
 
     assert_eq!(1, move_list.len());
-    assert_eq!(Move::new(Square::C3, Square::C5), move_list.pop());
+    assert_eq!(Move::new(C3, C5), move_list.pop());
 }
 
 #[test]
@@ -344,4 +345,15 @@ pub fn badness_en_passant_check4() {
     let movegen = DefaultMoveGen::new(&board);
     movegen.generate_moves(&board, &mut move_list);
     assert_eq!(24, move_list.len());
+}
+
+#[test]
+pub fn test_pin_idea() {
+    let board = Board::from_fen("7k/3r4/3N4/3K3r/2R5/1q1B1P2/q7/3r3b w - - 0 1");
+
+    let pinned = DefaultMoveGen::pin_idea(&board, D5, White);
+    assert_eq!(Bitboard(8796162752512), pinned)
+
+    // 8796162752512
+    // 8796160131072
 }

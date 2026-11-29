@@ -2,7 +2,7 @@ use core::prelude::v1::bench;
 
 #[cfg(test)]
 use crate::{
-    board::Board,
+    board::{Board, Player::*, Square::*},
     movegen::{DefaultMoveGen, MoveGen},
     moves::{DefaultMoveList, MoveList},
 };
@@ -20,5 +20,14 @@ pub fn bench_movegen(b: &mut Bencher) {
     b.iter(|| {
         let mut move_list = DefaultMoveList::new();
         black_box(mg.generate_moves(&board, &mut move_list));
+    });
+}
+
+#[bench]
+pub fn bench_pin_idea(b: &mut Bencher) {
+    let board = Board::from_fen("7k/3r4/3N4/3K3r/2R5/1q1B1P2/q7/3r3b w - - 0 1");
+
+    b.iter(|| {
+        black_box(DefaultMoveGen::pin_idea(&board, D5, White));
     });
 }

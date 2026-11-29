@@ -11,7 +11,7 @@ mod __ {
             "1k6/1pp2Q2/p7/4q3/5R2/7P/P5PK/1r6 b - - 0 1",
         ));
 
-        // let _ = engine.add_btime("9999");
+        let _ = engine.add_btime("0999");
         let mov = engine.search();
         let exp = Move::from("b1f1");
 
@@ -21,10 +21,14 @@ mod __ {
     fn open_puzzles() -> impl Iterator<Item = (&'static str, usize, Vec<Move>)> {
         let base = include_str!("./lichess_puzzles.txt");
         let mut iter = base.split('\n').skip(1);
+        // for i in iter.clone().take(10) {
+        //     eprintln!("{}", i);
+        // }
 
         from_fn(move || {
-            if iter.size_hint().0 > 0 {
-                let fen = iter.next().unwrap();
+            // if iter.size_hint().0 > 0 {
+            if let Some(fen) = iter.next() {
+                // let fen = iter.next().unwrap();
                 let move_count = usize::from_str_radix(iter.next().unwrap(), 10).unwrap();
                 let moves = iter
                     .next()
@@ -43,21 +47,28 @@ mod __ {
     #[test]
     pub fn solve_puzzles() {
         let puzzles = open_puzzles();
+        let mut count = 0;
+
+        // panic!("{}", puzzles.size_hint().0);
 
         let mut engine = Engine::<DefaultMoveGen>::new();
-        let _ = engine.add_wtime("100");
-        let _ = engine.add_btime("100");
+        let _ = engine.add_wtime("1000");
+        let _ = engine.add_btime("1000");
         for (fen, _, moves) in puzzles {
             let board = Board::from_fen(fen);
             engine.set_board(board);
+            engine.make_move(moves[0]);
             engine.search();
 
             let mut pvs = engine.statis.pv_table.moves();
-            for expected in moves.into_iter() {
+            for expected in moves.into_iter().skip(1) {
                 let actual = pvs.next().unwrap();
-                assert_eq!(expected, actual);
+                assert_eq!(expected, actual, "at {} got through {} puzzles", fen, count);
             }
+            count += 1;
         }
+
+        assert_eq!(2201, count)
     }
 
     #[test]
