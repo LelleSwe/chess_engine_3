@@ -7,7 +7,7 @@ use core::{
 use crate::{
     engine::Engine,
     eval::eval,
-    movegen::{DefaultMoveGen, MoveGen},
+    movegen::MoveGen,
     moves::Move,
     mvvlvabfhh::{HHData, MVVLVAMoveList, MultiList},
     transtable::{NodeType, TranspositionTable},
@@ -19,7 +19,7 @@ pub struct SearchData {
     pub hh: HHData,
 }
 
-impl<MG: MoveGen> Engine<MG> {
+impl Engine {
     pub fn search(&mut self) -> Move {
         self.search.hh.decay();
         self.ensure_movegen();
@@ -123,7 +123,7 @@ impl<MG: MoveGen> Engine<MG> {
             return Ok(0);
         }
 
-        let in_check = DefaultMoveGen::in_check(self.get_board());
+        let in_check = MoveGen::in_check(self.get_board());
         if in_check {
             depth += 1;
         }

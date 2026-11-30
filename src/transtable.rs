@@ -1,6 +1,6 @@
 use core::fmt::Display;
 
-use crate::{engine::Engine, movegen::DefaultMoveGen, moves::Move, zobrist::Zobrist};
+use crate::{engine::Engine, moves::Move, zobrist::Zobrist};
 
 pub struct TranspositionTable {
     pub table: Vec<TTEntry>,
@@ -101,19 +101,19 @@ impl TranspositionTable {
     }
 
     pub fn score_to_tt(score: i32, plies: i32) -> i32 {
-        if Engine::<DefaultMoveGen>::is_mating_score(score) {
+        if Engine::is_mating_score(score) {
             return score + plies;
         }
-        if Engine::<DefaultMoveGen>::gets_mated_score(score) {
+        if Engine::gets_mated_score(score) {
             return score - plies;
         }
         score
     }
     pub fn tt_to_score(score: i32, plies: i32) -> i32 {
-        if Engine::<DefaultMoveGen>::is_mating_score(score) {
+        if Engine::is_mating_score(score) {
             return score - plies;
         }
-        if Engine::<DefaultMoveGen>::gets_mated_score(score) {
+        if Engine::gets_mated_score(score) {
             return score + plies;
         }
         score

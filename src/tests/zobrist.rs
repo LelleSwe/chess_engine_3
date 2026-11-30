@@ -6,7 +6,7 @@ mod __ {
     use crate::{
         board::Board,
         engine::Engine,
-        movegen::{DefaultMoveGen, MoveGen},
+        movegen::MoveGen,
         moves::{DefaultMoveList, Move},
         zobrist::Zobrist,
     };
@@ -26,7 +26,7 @@ mod __ {
     }
 
     fn recurse(
-        engine: &mut Engine<DefaultMoveGen>,
+        engine: &mut Engine,
         hash_map: &mut HashMap<Zobrist, Board>,
         board_map: &mut HashMap<Board, Zobrist>,
         depth: usize,
@@ -68,7 +68,7 @@ mod __ {
     }
 
     fn brute_existence(fen: &str) {
-        let mut engine = Engine::<DefaultMoveGen>::new();
+        let mut engine = Engine::new();
         let board = Board::from_fen(fen);
         engine.set_board(board);
         let mut hash_map = HashMap::new();

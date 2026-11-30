@@ -1,5 +1,6 @@
 use core::{
     convert::{From, Into},
+    ffi::VaList,
     iter::Iterator,
     option::Option,
 };
@@ -11,16 +12,7 @@ use crate::{
     moves::{DefaultMoveList, Move, MoveList},
 };
 
-pub trait MoveGen: Clone {
-    fn generate_moves<T: MoveList>(&self, board: &Board, move_list: &mut T);
-    fn get_attacks<const OPPONENT: bool>(&self, board: &Board) -> Bitboard;
-    fn new(board: &Board) -> Self;
-    fn in_check(board: &Board) -> bool;
-    fn generate_captures<T: MoveList>(&self, board: &Board, move_list: &mut T);
-    fn generate_quiets<T: MoveList>(&self, board: &Board, move_list: &mut T);
-}
-
-pub fn is_legal<MG: MoveGen>(mg: &MG, board: &Board, mov: Move) -> bool {
+pub fn is_legal(mg: &MoveGen, board: &Board, mov: Move) -> bool {
     let mut mvl = DefaultMoveList::new();
     mg.generate_moves(board, &mut mvl);
 
@@ -324,7 +316,7 @@ pub const BETWEEN_SQUARES: [[Bitboard; 64]; 64] = {
 };
 
 #[derive(Debug, Clone, Eq, PartialEq)]
-pub struct DefaultMoveGen {
+pub struct MoveGen {
     /// locations of pinned pieces
     pub pinned: Bitboard,
     /// all attacks from opponent
@@ -344,11 +336,11 @@ pub struct DefaultMoveGen {
     pub checkslide: Bitboard,
 }
 
-impl DefaultMoveGen {
+impl MoveGen {
     /// sets internal bitboards for threatened squares, pinned pieces and checking pieces.
     /// Only for sliding pieces. Also kinda breaks SRP to have all in one function, but saves on
     /// hyperbola_quintessence calls so idk let's do it that way
-    fn gen_king_pinned_checked_threatened_dir<const dir: char>(&mut self, board: &Board) {
+    fn gen_king_pinned_checked_threatened_dir<const DIR: char>(&mut self, board: &Board) {
         let king_bb = board.get_kings::<false>();
         // otherwise the king can "block" a sliding
         // piece attack against a square behind it,
@@ -357,7 +349,7 @@ impl DefaultMoveGen {
         let king = Square::from(king_bb);
         let get_mask = {
             #[inline(always)]
-            |e| match dir {
+            |e| match DIR {
                 'f' => HYPQUINMASKS[e as usize].file,
                 'r' => HYPQUINMASKS[e as usize].rank,
                 'd' => HYPQUINMASKS[e as usize].diagonal,
@@ -367,14 +359,14 @@ impl DefaultMoveGen {
         };
         let king_mask = get_mask(king);
 
-        let king_file = Self::hyperbola_either::<dir>(occ, king_bb, king_mask);
+        let king_file = Self::hyperbola_either::<DIR>(occ, king_bb, king_mask);
 
-        if dir == 'f' || dir == 'r' {
-            for rook_bb in board.get_rooks::<true>().into_iter() {
+        if DIR == 'f' || DIR == 'r' {
+            for rook_bb in board.get_rooks::<true>() | board.get_queens::<true>() {
                 let rook_pos = Square::from(rook_bb);
                 let rook_mask = get_mask(rook_pos);
 
-                let rook_file = Self::hyperbola_either::<dir>(occ, rook_bb, rook_mask);
+                let rook_file = Self::hyperbola_either::<DIR>(occ, rook_bb, rook_mask);
                 let comb = rook_file & king_file;
 
                 self.threatened |= rook_file;
@@ -387,7 +379,7 @@ impl DefaultMoveGen {
 
                 if comb != Bitboard(0) {
                     self.pinned |= comb;
-                    match dir {
+                    match DIR {
                         'f' => self.file_pin |= BETWEEN_SQUARES[king as usize][rook_pos as usize],
                         'r' => self.rank_pin |= BETWEEN_SQUARES[king as usize][rook_pos as usize],
                         'd' => self.diag_pin |= BETWEEN_SQUARES[king as usize][rook_pos as usize],
@@ -397,12 +389,12 @@ impl DefaultMoveGen {
                 }
             }
         }
-        if dir == 'd' || dir == 'a' {
-            for bishop_bb in board.get_bishops::<true>().into_iter() {
+        if DIR == 'd' || DIR == 'a' {
+            for bishop_bb in board.get_bishops::<true>() | board.get_queens::<true>() {
                 let bishop_pos = Square::from(bishop_bb);
                 let bishop_mask = get_mask(bishop_pos);
 
-                let bishop_file = Self::hyperbola_either::<dir>(occ, bishop_bb, bishop_mask);
+                let bishop_file = Self::hyperbola_either::<DIR>(occ, bishop_bb, bishop_mask);
                 let comb = bishop_file & king_file;
 
                 self.threatened |= bishop_file;
@@ -416,7 +408,7 @@ impl DefaultMoveGen {
 
                 if comb != Bitboard(0) {
                     self.pinned |= comb;
-                    match dir {
+                    match DIR {
                         'f' => self.file_pin |= BETWEEN_SQUARES[king as usize][bishop_pos as usize],
                         'r' => self.rank_pin |= BETWEEN_SQUARES[king as usize][bishop_pos as usize],
                         'd' => self.diag_pin |= BETWEEN_SQUARES[king as usize][bishop_pos as usize],
@@ -426,31 +418,71 @@ impl DefaultMoveGen {
                 }
             }
         }
-        for queen_bb in board.get_queens::<true>().into_iter() {
-            let queen_pos = Square::from(queen_bb);
-            let queen_mask = get_mask(queen_pos);
+    }
 
-            let queen_file = Self::hyperbola_either::<dir>(occ, queen_bb, queen_mask);
-            let comb = queen_file & king_file;
+    fn gen_king_pinned_checked(&mut self, board: &Board) {
+        let (bishops, rooks, queens, combined) = (
+            board.get_bishops::<true>(),
+            board.get_rooks::<true>(),
+            board.get_queens::<true>(),
+            board.get_combineds::<false>(),
+        );
+        let king_bb = board.get_kings::<false>();
+        let king_sq = Square::from(king_bb);
+        let mut occ = board.get_all() & !king_bb;
 
-            self.threatened |= queen_file;
-            if (queen_file & king_bb).into() {
-                self.checkers |= queen_bb;
-                self.checkslide |=
-                    queen_file & king_file & BETWEEN_SQUARES[king as usize][queen_pos as usize];
-                self.checkcnt += 1;
-            }
+        let p0 =
+            Self::hyperbola_quintessence(occ, king_bb, HYPQUINMASKS[king_sq as usize].diagonal)
+                | Self::hyperbola_quintessence(
+                    occ,
+                    king_bb,
+                    HYPQUINMASKS[king_sq as usize].anti_diagonal,
+                )
+                | Self::hyperbola_quintessence(occ, king_bb, HYPQUINMASKS[king_sq as usize].file)
+                | Self::hyperbola_quintessence_rank(
+                    occ,
+                    king_bb,
+                    HYPQUINMASKS[king_sq as usize].rank,
+                );
+        let potpin = p0 & combined;
+        occ ^= potpin;
 
-            if comb != Bitboard(0) {
-                self.pinned |= comb;
-                match dir {
-                    'f' => self.file_pin |= BETWEEN_SQUARES[king as usize][queen_pos as usize],
-                    'r' => self.rank_pin |= BETWEEN_SQUARES[king as usize][queen_pos as usize],
-                    'd' => self.diag_pin |= BETWEEN_SQUARES[king as usize][queen_pos as usize],
-                    'a' => self.anti_pin |= BETWEEN_SQUARES[king as usize][queen_pos as usize],
-                    _ => panic!(),
-                };
-            }
+        let p1d =
+            Self::hyperbola_quintessence(occ, king_bb, HYPQUINMASKS[king_sq as usize].diagonal)
+                & (bishops | queens);
+        for pin in p1d & potpin {
+            self.diag_pin |= BETWEEN_SQUARES[king_sq as usize][pin.bitscan_lsb() as usize];
+            self.checkers |= pin;
+            self.checkcnt += 1;
+            self.pinned |= BETWEEN_SQUARES[king_sq as usize][pin.bitscan_lsb() as usize] & potpin;
+        }
+        let p1a = Self::hyperbola_quintessence(
+            occ,
+            king_bb,
+            HYPQUINMASKS[king_sq as usize].anti_diagonal,
+        ) & (bishops | queens);
+        for pin in p1a & potpin {
+            self.anti_pin |= BETWEEN_SQUARES[king_sq as usize][pin.bitscan_lsb() as usize];
+            self.checkers |= pin;
+            self.checkcnt += 1;
+            self.pinned |= BETWEEN_SQUARES[king_sq as usize][pin.bitscan_lsb() as usize] & potpin;
+        }
+        let p1f = Self::hyperbola_quintessence(occ, king_bb, HYPQUINMASKS[king_sq as usize].file)
+            & (rooks | queens);
+        for pin in p1f & potpin {
+            self.file_pin |= BETWEEN_SQUARES[king_sq as usize][pin.bitscan_lsb() as usize];
+            self.checkers |= pin;
+            self.checkcnt += 1;
+            self.pinned |= BETWEEN_SQUARES[king_sq as usize][pin.bitscan_lsb() as usize] & potpin;
+        }
+        let p1r =
+            Self::hyperbola_quintessence_rank(occ, king_bb, HYPQUINMASKS[king_sq as usize].rank)
+                & (rooks | queens);
+        for pin in p1r & potpin {
+            self.rank_pin |= BETWEEN_SQUARES[king_sq as usize][pin.bitscan_lsb() as usize];
+            self.checkers |= pin;
+            self.checkcnt += 1;
+            self.pinned |= BETWEEN_SQUARES[king_sq as usize][pin.bitscan_lsb() as usize] & potpin;
         }
     }
 
@@ -557,15 +589,15 @@ impl DefaultMoveGen {
     }
 
     #[inline(always)]
-    fn hyperbola_either<const dir: char>(occ: Bitboard, sq: Bitboard, mask: Bitboard) -> Bitboard {
-        match dir {
+    fn hyperbola_either<const DIR: char>(occ: Bitboard, sq: Bitboard, mask: Bitboard) -> Bitboard {
+        match DIR {
             'r' => Self::hyperbola_quintessence_rank(occ, sq, mask),
             _ => Self::hyperbola_quintessence(occ, sq, mask),
         }
     }
 
-    pub fn rook_attacks<const opponent: bool>(&self, board: &Board) -> Bitboard {
-        let rooks = board.get_rooks::<opponent>();
+    pub fn rook_attacks<const OPPONENT: bool>(&self, board: &Board) -> Bitboard {
+        let rooks = board.get_rooks::<OPPONENT>();
         let mut ret = Bitboard::default();
         let all = board.get_all();
         for rook in rooks {
@@ -580,7 +612,7 @@ impl DefaultMoveGen {
         ret
     }
 
-    pub fn rook_moves<T: MoveList, const pseudolegal: bool>(
+    pub fn rook_moves<T: MoveList, const PSEUDOLEGAL: bool>(
         &self,
         board: &Board,
         move_list: &mut T,
@@ -600,7 +632,7 @@ impl DefaultMoveGen {
             let goto_file = Self::hyperbola_either::<'f'>(all, rook, filemask);
             let goto_comb = (goto_rank | goto_file) & !board.get_combineds::<false>();
 
-            let mut goto = match pseudolegal {
+            let mut goto = match PSEUDOLEGAL {
                 false => self.pin_mask(rook, goto_comb),
                 true => goto_comb,
             };
@@ -614,8 +646,8 @@ impl DefaultMoveGen {
         }
     }
 
-    pub fn bishop_attacks<const opponent: bool>(&self, board: &Board) -> Bitboard {
-        let bishops = board.get_bishops::<opponent>();
+    pub fn bishop_attacks<const OPPONENT: bool>(&self, board: &Board) -> Bitboard {
+        let bishops = board.get_bishops::<OPPONENT>();
         let mut ret = Bitboard::default();
         let all = board.get_all();
         for bishop in bishops {
@@ -630,7 +662,7 @@ impl DefaultMoveGen {
         ret
     }
 
-    pub fn bishop_moves<T: MoveList, const pseudolegal: bool>(
+    pub fn bishop_moves<T: MoveList, const PSEUDOLEGAL: bool>(
         &self,
         board: &Board,
         move_list: &mut T,
@@ -650,7 +682,7 @@ impl DefaultMoveGen {
             let goto_anti = Self::hyperbola_either::<'a'>(all, bishop, antimask);
             let goto_comb = (goto_anti | goto_diag) & !board.get_combineds::<false>();
 
-            let mut goto = match pseudolegal {
+            let mut goto = match PSEUDOLEGAL {
                 false => self.pin_mask(bishop, goto_comb),
                 true => goto_comb,
             };
@@ -664,8 +696,8 @@ impl DefaultMoveGen {
         }
     }
 
-    fn queen_attacks<const opponent: bool>(&self, board: &Board) -> Bitboard {
-        let queens = board.get_queens::<opponent>();
+    fn queen_attacks<const OPPONENT: bool>(&self, board: &Board) -> Bitboard {
+        let queens = board.get_queens::<OPPONENT>();
         let mut ret = Bitboard::default();
         let all = board.get_all();
         for queen in queens {
@@ -685,7 +717,7 @@ impl DefaultMoveGen {
         ret
     }
 
-    pub fn queen_moves<T: MoveList, const pseudolegal: bool>(
+    pub fn queen_moves<T: MoveList, const PSEUDOLEGAL: bool>(
         &self,
         board: &Board,
         move_list: &mut T,
@@ -710,7 +742,7 @@ impl DefaultMoveGen {
             let goto_comb =
                 (goto_anti | goto_diag | goto_file | goto_rank) & !board.get_combineds::<false>();
 
-            let mut goto = match pseudolegal {
+            let mut goto = match PSEUDOLEGAL {
                 false => self.pin_mask(queen, goto_comb),
                 true => goto_comb,
             };
@@ -724,15 +756,15 @@ impl DefaultMoveGen {
         }
     }
 
-    pub fn knight_attacks<const opponent: bool>(&self, board: &Board) -> Bitboard {
+    pub fn knight_attacks<const OPPONENT: bool>(&self, board: &Board) -> Bitboard {
         let mut ret = Bitboard(0);
-        for knight in board.get_knights::<opponent>() {
+        for knight in board.get_knights::<OPPONENT>() {
             ret |= KNIGHT_ATTACKS[knight.bitscan_lsb() as usize];
         }
         ret
     }
 
-    pub fn knight_moves<T: MoveList, const pseudolegal: bool>(
+    pub fn knight_moves<T: MoveList, const PSEUDOLEGAL: bool>(
         &self,
         board: &Board,
         move_list: &mut T,
@@ -747,7 +779,7 @@ impl DefaultMoveGen {
             let mut goto =
                 KNIGHT_ATTACKS[knight.bitscan_lsb() as usize] & !board.get_combineds::<false>();
 
-            match pseudolegal {
+            match PSEUDOLEGAL {
                 true => (),
                 false => goto = self.pin_mask(knight, goto),
             }
@@ -774,7 +806,7 @@ impl DefaultMoveGen {
         ret.into()
     }
 
-    pub fn pawn_quiets<T: MoveList, const pseudolegal: bool>(
+    pub fn pawn_quiets<T: MoveList, const PSEUDOLEGAL: bool>(
         &self,
         board: &Board,
         move_list: &mut T,
@@ -833,7 +865,7 @@ impl DefaultMoveGen {
         }
     }
 
-    fn pawn_captures<T: MoveList, const pseudolegal: bool>(
+    pub fn pawn_captures<T: MoveList, const PSEUDOLEGAL: bool>(
         &self,
         board: &Board,
         move_list: &mut T,
@@ -928,11 +960,11 @@ impl DefaultMoveGen {
                 // king along a rank, then even though not a pin still not legal because pin-like behaviour.
                 let cleared = board.get_all() & !passed & !pawn;
                 let king = board.get_kings::<false>();
-                for rook in (board.get_rooks::<true>() | board.get_queens::<true>()) & *rank {
-                    let att = Self::hyperbola_either::<'r'>(cleared, rook, *rank);
-                    if (att & king).into() {
-                        break 'may_passant;
-                    }
+                let att = Self::hyperbola_either::<'r'>(cleared, king, *rank);
+                if (att & (board.get_rooks::<true>() | board.get_queens::<true>())).into()
+                    && (att & pawn).into()
+                {
+                    break 'may_passant;
                 }
 
                 let mov = Move::new(pawn.into(), board.enp_square.into());
@@ -940,139 +972,17 @@ impl DefaultMoveGen {
             }
         }
     }
-    pub fn pawn_moves<T: MoveList, const pseudolegal: bool>(
+    pub fn pawn_moves<T: MoveList, const PSEUDOLEGAL: bool>(
         &self,
         board: &Board,
         move_list: &mut T,
     ) {
-        // if more than 2 checkers, then only king moves legal
-        if self.checkcnt >= 2 {
-            return;
-        }
-        let pushes = if board.player.into() {
-            &BLACK_PAWN_PUSHES
-        } else {
-            &WHITE_PAWN_PUSHES
-        };
-        let attacks = if board.player.into() {
-            &BLACK_PAWN_ATTACKS
-        } else {
-            &WHITE_PAWN_ATTACKS
-        };
-        let rank_prom = if board.player.into() {
-            &RANKS[1]
-        } else {
-            &RANKS[6]
-        };
-        let promote_push = |move_list: &mut T, from, to| {
-            move_list.push(Move::newp(from, to, Piece::Queen));
-            move_list.push(Move::newp(from, to, Piece::Rook));
-            move_list.push(Move::newp(from, to, Piece::Knight));
-            move_list.push(Move::newp(from, to, Piece::Bishop));
-        };
-        let mask = if self.checkcnt != 0 {
-            self.checkers | self.checkslide
-        } else {
-            Bitboard::full()
-        };
-        let get_mask = |lookup: &[Bitboard; 64], pos| {
-            self.pin_mask(
-                pos,
-                lookup[pos.bitscan_lsb() as usize] & !board.get_combineds::<false>(),
-            ) & mask
-        };
-        for pawn in board.get_pawns::<false>() {
-            for push in get_mask(pushes, pawn) & !board.get_combineds::<true>() {
-                let between_rank = if board.player.into() {
-                    &RANKS[5]
-                } else {
-                    &RANKS[2]
-                };
-                if i32::abs((push.bitscan_lsb() as i32) - (pawn.bitscan_lsb() as i32)) == 16
-                    && (*between_rank & FILES[(pawn.bitscan_lsb() % 8) as usize] & board.get_all())
-                        != Bitboard(0)
-                {
-                    continue;
-                }
-                if pawn & *rank_prom != Bitboard(0) {
-                    promote_push(move_list, pawn.into(), push.into())
-                } else {
-                    let mov = Move::new(pawn.into(), push.into());
-                    move_list.push(mov);
-                }
-            }
-            for attack in get_mask(attacks, pawn) & board.get_combineds::<true>() {
-                if pawn & *rank_prom != Bitboard(0) {
-                    promote_push(move_list, pawn.into(), attack.into())
-                } else {
-                    let mov = Move::new(pawn.into(), attack.into());
-                    move_list.push(mov);
-                }
-            }
-            // en passant pins are holy complicated
-            'may_passant: {
-                // if no en passant, then no en passant
-                if attacks[pawn.bitscan_lsb() as usize] & board.enp_square == Bitboard(0) {
-                    break 'may_passant;
-                }
-                // if pawn is pinned filewise, no en passant
-                if (pawn & self.file_pin).into() {
-                    break 'may_passant;
-                }
-                let passed = if board.player.into() {
-                    (board.enp_square.get() << 8).into()
-                } else {
-                    (board.enp_square.get() >> 8).into()
-                };
-                // if checked and enp not blocking, then no en passant
-                if mask & (board.enp_square | passed) == Bitboard(0) {
-                    break 'may_passant;
-                }
-                let rank = if board.player.into() {
-                    &RANKS[3]
-                } else {
-                    &RANKS[4]
-                };
-
-                // if the passed pawn is "pinned" along a diagonal/anti-diagonal, then no en
-                // passant
-                if ((self.diag_pin | self.anti_pin) & passed).into() {
-                    break 'may_passant;
-                }
-
-                // if we are pinned along the opposite diagonal we're moving in, then no en
-                // passant
-                let dpin = DIAGONALS[pawn.bitscan_lsb() as usize] & (pawn | board.enp_square);
-                let apin = ANTI_DIAGONALS[pawn.bitscan_lsb() as usize] & (pawn | board.enp_square);
-                let dpind = dpin.popcnt() < 2
-                    && (board.get_kings::<false>() & self.diag_pin).into()
-                    && (self.diag_pin & pawn).into();
-
-                let apind = apin.popcnt() < 2
-                    && (board.get_kings::<false>() & self.anti_pin).into()
-                    && (self.anti_pin & pawn).into();
-                if (dpind || apind).into() {
-                    break 'may_passant;
-                }
-
-                // if pawn and passed pawn are the only blockers for a rook/queen attacking the
-                // king along a rank, then even though not a pin still not legal because pin-like behaviour.
-                let cleared = board.get_all() & !passed & !pawn;
-                let king = board.get_kings::<false>();
-                for rook in (board.get_rooks::<true>() | board.get_queens::<true>()) & *rank {
-                    let att = Self::hyperbola_either::<'r'>(cleared, rook, *rank);
-                    if (att & king).into() {
-                        break 'may_passant;
-                    }
-                }
-
-                let mov = Move::new(pawn.into(), board.enp_square.into());
-                move_list.push(mov);
-            }
-        }
+        // only cost like 6ns to do this instead of code duplication
+        self.pawn_quiets::<T, PSEUDOLEGAL>(board, move_list);
+        self.pawn_captures::<T, PSEUDOLEGAL>(board, move_list);
     }
 
-    fn castle_moves<T: MoveList, const pseudolegal: bool>(&self, board: &Board, move_list: &mut T) {
+    fn castle_moves<T: MoveList, const PSEUDOLEGAL: bool>(&self, board: &Board, move_list: &mut T) {
         const WHITE_SHORT: Bitboard = Bitboard::from(Square::F1) | Bitboard::from(Square::G1);
         const WHITE_LONG: Bitboard =
             Bitboard::from(Square::B1) | Bitboard::from(Square::C1) | Bitboard::from(Square::D1);
@@ -1130,12 +1040,12 @@ impl DefaultMoveGen {
         }
     }
 
-    pub fn king_attacks<const opponent: bool>(&self, board: &Board) -> Bitboard {
-        KING_ATTACKS[board.get_kings::<opponent>().bitscan_lsb() as usize]
+    pub fn king_attacks<const OPPONENT: bool>(&self, board: &Board) -> Bitboard {
+        KING_ATTACKS[board.get_kings::<OPPONENT>().bitscan_lsb() as usize]
     }
 
     // this will be complicated :P
-    pub fn king_moves<T: MoveList, const pseudolegal: bool>(
+    pub fn king_moves<T: MoveList, const PSEUDOLEGAL: bool>(
         &self,
         board: &Board,
         move_list: &mut T,
@@ -1201,16 +1111,49 @@ impl DefaultMoveGen {
         ret & occ
     }
 
-    fn least_valuable_seer(
+    fn least_valuable_seer2(
         board: &Board,
         occ: Bitboard,
-        sq: Square,
+        pot: Bitboard,
         player: Player,
-    ) -> Option<(i32, Bitboard)> {
+    ) -> Option<(Piece, Bitboard)> {
+        use Piece::*;
+        use Player::*;
+        let bbs = match player {
+            White => [
+                board.white_pawn,
+                board.white_knight,
+                board.white_bishop,
+                board.white_rook,
+                board.white_queen,
+                board.white_king,
+            ],
+            Black => [
+                board.black_pawn,
+                board.black_knight,
+                board.black_bishop,
+                board.black_rook,
+                board.black_queen,
+                board.black_king,
+            ],
+        };
+
+        const ORDER: [Piece; 6] = [Pawn, Knight, Bishop, Rook, Queen, King];
+
+        for (&pc, &bb) in ORDER.iter().zip(bbs.iter()) {
+            let and = bb & occ & pot;
+            if and.into() {
+                return Some((pc, and.last()));
+            }
+        }
+
+        None
+    }
+    pub fn see(board: &Board, wb_pin: (Bitboard, Bitboard), init: Move) -> i32 {
         use Piece::*;
         use Player::*;
         const VALUES: [i32; 6] = [100, 300, 300, 500, 900, 0];
-        let get = |w| match player {
+        let get = |w, p| match p {
             White => match w {
                 Pawn => board.white_pawn,
                 Knight => board.white_knight,
@@ -1230,83 +1173,9 @@ impl DefaultMoveGen {
                 _ => unreachable!(),
             },
         };
-        // pawns
-        let pawns = get(Pawn);
-        let lookup = match player {
-            White => BLACK_PAWN_ATTACKS[sq as usize],
-            Black => WHITE_PAWN_ATTACKS[sq as usize],
-        };
-        let pot = pawns & lookup & occ;
-        if pot.into() {
-            return Some((VALUES[0], pot.last()));
-        }
 
-        // knights
-        let knights = get(Knight);
-        let lookup = KNIGHT_ATTACKS[sq as usize];
-        let pot = knights & lookup & occ;
-        if pot.into() {
-            return Some((VALUES[1], pot.last()));
-        }
-
-        // bishops
-        let bishops = get(Bishop);
-        let diag = Self::hyperbola_quintessence(
-            occ,
-            Bitboard::from(sq),
-            HYPQUINMASKS[sq as usize].diagonal,
-        );
-        let pot = bishops & occ & diag;
-        if pot.into() {
-            return Some((VALUES[2], pot.last()));
-        }
-        let anti = Self::hyperbola_quintessence(
-            occ,
-            Bitboard::from(sq),
-            HYPQUINMASKS[sq as usize].anti_diagonal,
-        );
-        let pot = bishops & occ & anti;
-        if pot.into() {
-            return Some((VALUES[2], pot.last()));
-        }
-
-        // rooks
-        let rooks = get(Rook);
-        let file =
-            Self::hyperbola_quintessence(occ, Bitboard::from(sq), HYPQUINMASKS[sq as usize].file);
-        let pot = rooks & occ & file;
-        if pot.into() {
-            return Some((VALUES[3], pot.last()));
-        }
-        let rank = Self::hyperbola_quintessence_rank(
-            occ,
-            Bitboard::from(sq),
-            HYPQUINMASKS[sq as usize].rank,
-        );
-        let pot = rooks & occ & rank;
-        if pot.into() {
-            return Some((VALUES[3], pot.last()));
-        }
-
-        let queens = get(Queen);
-        let pot = occ & queens & (file | rank | diag | anti);
-        if pot.into() {
-            return Some((VALUES[4], pot.last()));
-        }
-
-        let king = get(King);
-        let lookup = KING_ATTACKS[sq as usize];
-        let pot = king & lookup & occ;
-        if pot.into() {
-            return Some((VALUES[5], pot));
-        }
-
-        None
-    }
-    pub fn see(board: &Board, init: Move) -> i32 {
-        const VALUES: [i32; 6] = [100, 300, 300, 500, 900, 0];
-
-        let sq = init.to_sq();
+        let to_sq = init.to_sq();
+        let to_bb = Bitboard::from(to_sq);
         let mut occ = board.white_combined | board.black_combined;
         let from = Bitboard::from(init.from_sq());
         let initattack = board.get_piece(from);
@@ -1323,11 +1192,52 @@ impl DefaultMoveGen {
         gain[1] = VALUES[initattack as usize - 1] - gain[0];
         occ ^= from;
         let mut d = 1;
-        while let Some((val, pc)) = Self::least_valuable_seer(board, occ, sq, player) {
-            // eprintln!("{}", val);
+        // let white_pin = Self::pin_idea(board, board.white_king.into(), Player::White);
+        // let black_pin = Self::pin_idea(board, board.black_king.into(), Player::Black);
+        let (white_pin, black_pin) = wb_pin;
+        let no_pinned = !(white_pin | black_pin)
+            | (white_pin
+                & BETWEEN_SQUARES[board.white_king.bitscan_lsb() as usize][to_sq as usize])
+            | (black_pin
+                & BETWEEN_SQUARES[board.black_king.bitscan_lsb() as usize][to_sq as usize]);
+        let mut attadef = Self::seers(board, to_sq, occ) & no_pinned;
+
+        while let Some((pc, bb)) = Self::least_valuable_seer2(board, occ, attadef, player) {
+            if pc == King
+                && (attadef
+                    & match player {
+                        White => board.black_combined,
+                        Black => board.white_combined,
+                    })
+                .into()
+            {
+                break;
+            }
+            if pc == Pawn || pc == Bishop || pc == Queen {
+                let rays =
+                    Self::hyperbola_quintessence(occ, to_bb, HYPQUINMASKS[to_sq as usize].diagonal)
+                        | Self::hyperbola_quintessence(
+                            occ,
+                            to_bb,
+                            HYPQUINMASKS[to_sq as usize].anti_diagonal,
+                        );
+                attadef |= rays & (get(Bishop, player) | get(Queen, player));
+            }
+            if pc == Rook || pc == Queen {
+                let rays =
+                    Self::hyperbola_quintessence(occ, to_bb, HYPQUINMASKS[to_sq as usize].file)
+                        | Self::hyperbola_quintessence_rank(
+                            occ,
+                            to_bb,
+                            HYPQUINMASKS[to_sq as usize].rank,
+                        );
+                attadef |= rays & (get(Rook, player) | get(Queen, player));
+            }
+            attadef &= occ;
             d += 1;
-            gain[d] = val - gain[d - 1];
-            occ ^= pc;
+            gain[d] = VALUES[pc as usize - 1] - gain[d - 1];
+            occ ^= bb;
+            attadef ^= bb;
             player = !player;
         }
         // #[cfg(test)]
@@ -1342,46 +1252,121 @@ impl DefaultMoveGen {
         gain[0]
     }
 
-    pub fn see_threshold(board: &Board, init: Move, thres: i32) -> bool {
+    pub fn see_threshold(
+        board: &Board,
+        wb_pins: (Bitboard, Bitboard),
+        init: Move,
+        thres: i32,
+    ) -> bool {
+        use Piece::*;
+        use Player::*;
         const VALUES: [i32; 6] = [100, 300, 300, 500, 900, 0];
+        let get = |w, p| match p {
+            White => match w {
+                Pawn => board.white_pawn,
+                Knight => board.white_knight,
+                Bishop => board.white_bishop,
+                Rook => board.white_rook,
+                Queen => board.white_queen,
+                King => board.white_king,
+                _ => unreachable!(),
+            },
+            Black => match w {
+                Pawn => board.black_pawn,
+                Knight => board.black_knight,
+                Bishop => board.black_bishop,
+                Rook => board.black_rook,
+                Queen => board.black_queen,
+                King => board.black_king,
+                _ => unreachable!(),
+            },
+        };
 
-        let sq = init.to_sq();
+        let to_sq = init.to_sq();
+        let to_bb = Bitboard::from(to_sq);
         let mut occ = (board.white_combined | board.black_combined) & !Bitboard::from(init.to_sq());
-        let from = Bitboard::from(init.from_sq());
-        let initattack = board.get_piece(from);
+        let from_bb = Bitboard::from(init.from_sq());
+        let initattack_pc = board.get_piece(from_bb);
         let mut player = !board.player;
 
-        let initpc = board.get_piece(Bitboard::from(init.to_sq()));
-        let mut score = if initpc != Piece::NoPiece {
-            VALUES[initpc as usize - 1]
+        let init_tar_pc = board.get_piece(Bitboard::from(init.to_sq()));
+        // we don't like en passant
+        let mut score = if init_tar_pc != Piece::NoPiece {
+            VALUES[init_tar_pc as usize - 1]
         } else {
             100
         } - thres;
         if score < 0 {
             return false;
         }
-        score -= VALUES[initattack as usize - 1];
-        occ ^= from;
-        if score >= 0 {
+        score = VALUES[initattack_pc as usize - 1] - score;
+        occ ^= from_bb;
+        if score <= 0 {
             return true;
         }
-        // let mut attadef = Self::seers(board, sq, occ);
+        // let white_pin = Self::pin_idea(board, board.white_king.into(), Player::White);
+        // let black_pin = Self::pin_idea(board, board.black_king.into(), Player::Black);
+        let (white_pin, black_pin) = wb_pins;
+        // if the pin is along the line from our square, then pinner must be the piece there, and we
+        // can just nuke it with see anyway
+        let no_pinned = !(white_pin | black_pin)
+            | (white_pin
+                & BETWEEN_SQUARES[board.white_king.bitscan_lsb() as usize][to_sq as usize])
+            | (black_pin
+                & BETWEEN_SQUARES[board.black_king.bitscan_lsb() as usize][to_sq as usize]);
+        let mut attadef = Self::seers(board, to_sq, occ) & no_pinned;
 
-        let mut king_found = false;
-        while let Some((val, pc)) = Self::least_valuable_seer(board, occ, sq, player) {
-            // if score >= 0 && king_found {
-            //     player = !player;
-            //     break;
-            // }
-            // if val == 900 {
-            //     king_found = true;
-            // }
+        while let Some((pc, bb)) = Self::least_valuable_seer2(board, occ, attadef, player) {
+            if pc == Pawn || pc == Bishop || pc == Queen {
+                let rays =
+                    Self::hyperbola_quintessence(occ, to_bb, HYPQUINMASKS[to_sq as usize].diagonal)
+                        | Self::hyperbola_quintessence(
+                            occ,
+                            to_bb,
+                            HYPQUINMASKS[to_sq as usize].anti_diagonal,
+                        );
+                attadef |= rays & (get(Bishop, player) | get(Queen, player));
+            }
+            if pc == Rook || pc == Queen {
+                let rays =
+                    Self::hyperbola_quintessence(occ, to_bb, HYPQUINMASKS[to_sq as usize].file)
+                        | Self::hyperbola_quintessence_rank(
+                            occ,
+                            to_bb,
+                            HYPQUINMASKS[to_sq as usize].rank,
+                        );
+                attadef |= rays & (get(Rook, player) | get(Queen, player));
+            }
+            attadef &= occ;
 
-            // eprintln!("{}", val);
-            score = -score - 1 - val;
-            occ ^= pc;
+            let val = VALUES[pc as usize - 1];
+            score = val - score + 1;
+            occ ^= bb;
+            attadef ^= bb;
             player = !player;
-            if score >= 0 {
+            // wtf am i even doing man
+            // eprintln!("{}", occ);
+            // eprintln!("{}", attadef);
+            // dbg!(player);
+            // eprintln!("{}, \n{}", pc, bb);
+            // dbg!(score);
+            if pc == King
+                && (attadef
+                    & match player {
+                        White => board.white_combined,
+                        Black => board.black_combined,
+                        // White => board.black_combined,
+                        // Black => board.white_combined,
+                    })
+                .into()
+            {
+                // eprintln!("{}", attadef);
+                // dbg!(attadef);
+                // dbg!(player);
+                player = !player;
+                break;
+            }
+            if score <= 0 {
                 break;
             }
         }
@@ -1439,7 +1424,6 @@ impl DefaultMoveGen {
                 );
         let potpin = p0 & combined;
         occ ^= potpin;
-        // eprintln!("potin?\n{}", potpin);
 
         let p1ad =
             (Self::hyperbola_quintessence(occ, king_bb, HYPQUINMASKS[king_sq as usize].diagonal)
@@ -1465,10 +1449,8 @@ impl DefaultMoveGen {
 
         pinned
     }
-}
 
-impl MoveGen for DefaultMoveGen {
-    fn generate_moves<T: MoveList>(&self, board: &Board, move_list: &mut T) {
+    pub fn generate_moves<T: MoveList>(&self, board: &Board, move_list: &mut T) {
         self.pawn_moves::<T, false>(board, move_list);
         self.rook_moves::<T, false>(board, move_list, Bitboard::full());
         self.knight_moves::<T, false>(board, move_list, Bitboard::full());
@@ -1479,17 +1461,17 @@ impl MoveGen for DefaultMoveGen {
         // self.genereate_captures(board, move_list);
         // self.genereate_quiets(board, move_list);
     }
-    fn get_attacks<const opponent: bool>(&self, board: &Board) -> Bitboard {
+    pub fn get_attacks<const OPPONENT: bool>(&self, board: &Board) -> Bitboard {
         let mut ret = Bitboard(0);
-        ret |= Self::rook_attacks::<opponent>(&self, board);
-        ret |= Self::bishop_attacks::<opponent>(&self, board);
-        ret |= Self::king_attacks::<opponent>(&self, board);
-        ret |= Self::queen_attacks::<opponent>(&self, board);
-        ret |= Self::knight_attacks::<opponent>(&self, board);
-        ret |= Self::pawn_attacks::<opponent>(&self, board);
+        ret |= Self::rook_attacks::<OPPONENT>(&self, board);
+        ret |= Self::bishop_attacks::<OPPONENT>(&self, board);
+        ret |= Self::king_attacks::<OPPONENT>(&self, board);
+        ret |= Self::queen_attacks::<OPPONENT>(&self, board);
+        ret |= Self::knight_attacks::<OPPONENT>(&self, board);
+        ret |= Self::pawn_attacks::<OPPONENT>(&self, board);
         ret
     }
-    fn new(board: &Board) -> Self {
+    pub fn new(board: &Board) -> Self {
         let mut movegen = Self {
             pinned: Bitboard(0),
             file_pin: Bitboard(0),
@@ -1511,7 +1493,7 @@ impl MoveGen for DefaultMoveGen {
 
     /// generate the various attacks from the king's position, and if it overlaps a corresponding
     /// piece on opponents side, then they can see us too.
-    fn in_check(board: &Board) -> bool {
+    pub fn in_check(board: &Board) -> bool {
         let king = board.get_kings::<false>();
         let king_pos = king.bitscan_lsb() as usize;
         if king_pos == 64 {
@@ -1560,7 +1542,7 @@ impl MoveGen for DefaultMoveGen {
         false
     }
 
-    fn generate_captures<T: MoveList>(&self, board: &Board, move_list: &mut T) {
+    pub fn generate_captures<T: MoveList>(&self, board: &Board, move_list: &mut T) {
         let mask = board.get_combineds::<true>();
         self.pawn_captures::<T, false>(board, move_list);
         self.rook_moves::<T, false>(board, move_list, mask);
@@ -1569,7 +1551,7 @@ impl MoveGen for DefaultMoveGen {
         self.queen_moves::<T, false>(board, move_list, mask);
         self.bishop_moves::<T, false>(board, move_list, mask);
     }
-    fn generate_quiets<T: MoveList>(&self, board: &Board, move_list: &mut T) {
+    pub fn generate_quiets<T: MoveList>(&self, board: &Board, move_list: &mut T) {
         let mask = (!board.get_combineds::<true>()) & Bitboard::full();
         self.pawn_quiets::<T, false>(board, move_list);
         self.rook_moves::<T, false>(board, move_list, mask);

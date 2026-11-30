@@ -12,7 +12,7 @@ use crate::{
     arrayvec::ArrayVec,
     bitboard::Bitboard,
     board::{Board, Piece, Player},
-    movegen::{DefaultMoveGen, MoveGen},
+    movegen::MoveGen,
     moves::{Move, MoveList},
 };
 
@@ -56,7 +56,7 @@ impl MoveList for MVVLVAMoveList {
 const PIECE_VALUES: [i16; 7] = [0, 1, 3, 3, 5, 9, 0];
 
 impl MVVLVAMoveList {
-    pub fn new<MG: MoveGen>(board: &Board, movegen: &MG) -> Self {
+    pub fn new(board: &Board, movegen: &MoveGen) -> Self {
         let mut ret = Self {
             arr: ArrayVec::new(),
         };
@@ -149,7 +149,7 @@ impl<'a> Iterator for HHMoveListIter<'a> {
     }
 }
 impl HHMoveList {
-    pub fn new<MG: MoveGen>(board: &Board, movegen: &MG, hh: &HHData) -> Self {
+    pub fn new(board: &Board, movegen: &MoveGen, hh: &HHData) -> Self {
         let mut ret = Self {
             arr: ArrayVec::new(),
         };
@@ -259,7 +259,9 @@ enum Stage {
 pub struct MultiList {
     stage: Stage,
     tt: Option<Move>,
-    captures: ArrayVec<(Move, i16, i16), 256>,
+    captures: ArrayVec<(Move, i16), 256>,
+    see_vals: ArrayVec<bool, 256>,
+    wb_pin: (Bitboard, Bitboard),
     cap_idx: usize,
     cap_gend: bool,
     skip_bad: bool,
@@ -283,7 +285,7 @@ impl MoveList for MultiList {
         }
         match self.stage == Stage::Quiet {
             true => self.quiets.push((elem, 0)),
-            false => self.captures.push((elem, 0, 0)),
+            false => self.captures.push((elem, 0)),
         }
     }
     fn pop(&mut self) -> Move {
@@ -310,6 +312,8 @@ impl MultiList {
             stage: Stage::TT,
             tt: tt_move,
             captures: ArrayVec::new(),
+            see_vals: ArrayVec::new(),
+            wb_pin: (Bitboard(0), Bitboard(0)),
             cap_idx: 0,
             cap_gend: false,
             skip_bad: false,
@@ -321,7 +325,7 @@ impl MultiList {
         }
     }
 
-    pub fn next<MG: MoveGen>(&mut self, board: &Board, mg: &MG, hh: &HHData) -> Option<Move> {
+    pub fn next(&mut self, board: &Board, mg: &MoveGen, hh: &HHData) -> Option<Move> {
         if self.stage == Stage::TT {
             self.stage = Stage::GoodCapture;
             if self.tt.is_some() {
@@ -333,6 +337,12 @@ impl MultiList {
                 self.cap_gend = true;
                 mg.generate_captures(board, self);
                 let mut i = 0;
+
+                // like truly horribly ugly, but it's much faster so idk
+                let white_pin = MoveGen::pin_idea(board, board.white_king.into(), Player::White);
+                let black_pin = MoveGen::pin_idea(board, board.black_king.into(), Player::Black);
+                let wb_pin = (white_pin, black_pin);
+                self.wb_pin = wb_pin;
                 while i < self.captures.size() {
                     let mw = self.captures.get_borrow_mut(i);
                     let mov = mw.0;
@@ -345,38 +355,51 @@ impl MultiList {
                     let fromv = PIECE_VALUES[u8::from(fromp) as usize];
                     let tov = PIECE_VALUES[u8::from(top) as usize];
                     mw.1 = 32 * tov - fromv;
+                    // should I just add an unsafe set_size function?
+                    self.see_vals.push(false);
 
                     // maybe classing en passant as capture bad idea idk idc fuck en passant
-                    // if board.get_piece(Bitboard::from(mov.to_sq())) == Piece::NoPiece {
-                    //     mw.2 = 100;
-                    // } else {
-                    if !self.skip_bad {
-                        mw.2 = DefaultMoveGen::see(board, mov) as i16;
-                        // mw.2 = DefaultMoveGen::see_threshold(board, mov, 0) as i16;
-                    }
-                    // if mw.2 < 0 {
-                    //     eprintln!("we can lose it yeah? {}", mw.2);
-                    // }
+                    // realised the if !skip_bad thing is super stupid and wrong
+                    // if !self.skip_bad {
+                    // wonder why the full see is faster than threshold. Idk
+                    // mw.1 = MoveGen::see(board, wb_pin, mov) as i16;
+                    // mw.1 += 1024
+                    //     * (MoveGen::see_threshold(board, wb_pin, mov, self.bad_see_cut as i32)
+                    //         as i16);
                     // }
                     i += 1;
                 }
-                let cmp = |a: &(Move, i16, i16), b: &(Move, i16, i16)| match a.2.cmp(&b.2) {
-                    Greater => Greater,
-                    Less => Less,
-                    Equal => a.1.cmp(&b.1),
-                };
-                self.captures.sort_unstable_by(|a, b| cmp(a, b).reverse());
+                // let cmp = |a: &(Move, i16, i16), b: &(Move, i16, i16)| match a.2.cmp(&b.2) {
+                //     Greater => Greater,
+                //     Less => Less,
+                //     Equal => a.1.cmp(&b.1),
+                // };
+                self.captures.sort_unstable_by_key(|k| -k.1);
             }
 
-            if self.cap_idx < self.captures.size()
-                && self.captures[self.cap_idx].2 >= self.bad_see_cut
-            {
-                let ret = Some(self.captures[self.cap_idx].0);
+            while self.cap_idx < self.captures.size() {
+                // "this fucking thing" - some youtube electrician who did not see the code but I
+                // thought of him when I came up with the phrase from how it made me feel to cook
+                // what do I have to fuck with to make ts fast. If we trigger beta cutoff at any
+                // point before last move, then we skip having to compute the see_threshold for
+                // that move, which should save some time. Too bad I'm doing this in the same patch
+                // that fixes my pin/king-recap failing see impl so I don't know the elo improvement from doing
+                // it but fuck it I'll just tank the sprt uncertainty
+                self.see_vals[self.cap_idx] = MoveGen::see_threshold(
+                    board,
+                    self.wb_pin,
+                    self.captures[self.cap_idx].0,
+                    self.bad_see_cut as i32,
+                );
+                if self.see_vals[self.cap_idx] {
+                    let ret = Some(self.captures[self.cap_idx].0);
+                    self.cap_idx += 1;
+                    return ret;
+                }
                 self.cap_idx += 1;
-                return ret;
-            } else {
-                self.stage = Stage::Quiet
             }
+            self.stage = Stage::Quiet;
+            self.cap_idx = 0;
         }
         if self.stage == Stage::Quiet && self.skip_quiet {
             self.stage = Stage::BadCapture;
@@ -410,13 +433,15 @@ impl MultiList {
             self.stage = Stage::Done;
         }
         if self.stage == Stage::BadCapture {
-            if self.cap_idx < self.captures.size() {
-                let ret = Some(self.captures[self.cap_idx].0);
+            while self.cap_idx < self.captures.size() {
+                if !self.see_vals[self.cap_idx] {
+                    let ret = Some(self.captures[self.cap_idx].0);
+                    self.cap_idx += 1;
+                    return ret;
+                }
                 self.cap_idx += 1;
-                return ret;
-            } else {
-                self.stage = Stage::Done
             }
+            self.stage = Stage::Done
         }
 
         None

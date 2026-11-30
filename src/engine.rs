@@ -12,10 +12,10 @@ use crate::{
     zobrist::{IdHash, Zobrist},
 };
 
-pub struct Engine<MG: MoveGen> {
+pub struct Engine {
     pub boards: Vec<Board>,
     pub moves: Vec<Move>,
-    pub movegens: Vec<Option<MG>>,
+    pub movegens: Vec<Option<MoveGen>>,
     pub ply_count: usize,
     pub statis: TimeStat,
     pub search: SearchData,
@@ -23,12 +23,12 @@ pub struct Engine<MG: MoveGen> {
     pub repeat: HashMap<Zobrist, u32, IdHash>,
 }
 
-impl<MG: MoveGen> Engine<MG> {
+impl Engine {
     pub fn new() -> Self {
         Engine {
-            boards: vec![Board::get_empty()],
+            boards: vec![Board::default()],
             moves: Vec::new(),
-            movegens: vec![None],
+            movegens: vec![Some(MoveGen::new(&Board::default()))],
             ply_count: 0,
             statis: TimeStat::new(),
             search: SearchData { hh: HHData::new() },
@@ -88,12 +88,14 @@ impl<MG: MoveGen> Engine<MG> {
 
     pub fn ensure_movegen(&mut self) {
         match &self.movegens[self.ply_count] {
-            None => self.movegens[self.ply_count] = Some(MG::new(&self.boards[self.ply_count])),
+            None => {
+                self.movegens[self.ply_count] = Some(MoveGen::new(&self.boards[self.ply_count]))
+            }
             Some(_) => (),
         }
     }
 
-    pub fn get_movegen(&self) -> Option<&MG> {
+    pub fn get_movegen(&self) -> Option<&MoveGen> {
         self.movegens.get(self.ply_count).unwrap().as_ref()
     }
 

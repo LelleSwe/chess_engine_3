@@ -711,56 +711,56 @@ impl Board {
         board
     }
 
-    pub fn get_rooks<const opponent: bool>(&self) -> Bitboard {
-        let col = if opponent { !self.player } else { self.player };
+    pub fn get_rooks<const OPPONENT: bool>(&self) -> Bitboard {
+        let col = if OPPONENT { !self.player } else { self.player };
 
         match col {
             Player::White => self.white_rook,
             Player::Black => self.black_rook,
         }
     }
-    pub fn get_pawns<const opponent: bool>(&self) -> Bitboard {
-        let col = if opponent { !self.player } else { self.player };
+    pub fn get_pawns<const OPPONENT: bool>(&self) -> Bitboard {
+        let col = if OPPONENT { !self.player } else { self.player };
 
         match col {
             Player::White => self.white_pawn,
             Player::Black => self.black_pawn,
         }
     }
-    pub fn get_queens<const opponent: bool>(&self) -> Bitboard {
-        let col = if opponent { !self.player } else { self.player };
+    pub fn get_queens<const OPPONENT: bool>(&self) -> Bitboard {
+        let col = if OPPONENT { !self.player } else { self.player };
 
         match col {
             Player::White => self.white_queen,
             Player::Black => self.black_queen,
         }
     }
-    pub fn get_kings<const opponent: bool>(&self) -> Bitboard {
-        let col = if opponent { !self.player } else { self.player };
+    pub fn get_kings<const OPPONENT: bool>(&self) -> Bitboard {
+        let col = if OPPONENT { !self.player } else { self.player };
 
         match col {
             Player::White => self.white_king,
             Player::Black => self.black_king,
         }
     }
-    pub fn get_bishops<const opponent: bool>(&self) -> Bitboard {
-        let col = if opponent { !self.player } else { self.player };
+    pub fn get_bishops<const OPPONENT: bool>(&self) -> Bitboard {
+        let col = if OPPONENT { !self.player } else { self.player };
 
         match col {
             Player::White => self.white_bishop,
             Player::Black => self.black_bishop,
         }
     }
-    pub fn get_knights<const opponent: bool>(&self) -> Bitboard {
-        let col = if opponent { !self.player } else { self.player };
+    pub fn get_knights<const OPPONENT: bool>(&self) -> Bitboard {
+        let col = if OPPONENT { !self.player } else { self.player };
 
         match col {
             Player::White => self.white_knight,
             Player::Black => self.black_knight,
         }
     }
-    pub fn get_combineds<const opponent: bool>(&self) -> Bitboard {
-        let col = if opponent { !self.player } else { self.player };
+    pub fn get_combineds<const OPPONENT: bool>(&self) -> Bitboard {
+        let col = if OPPONENT { !self.player } else { self.player };
 
         match col {
             Player::White => self.white_combined,

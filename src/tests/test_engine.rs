@@ -2,11 +2,16 @@
 mod __ {
     use core::iter::{IntoIterator, Iterator, from_fn};
 
-    use crate::{board::Board, engine::Engine, movegen::DefaultMoveGen, moves::Move};
+    use crate::{
+        board::{Board, Player},
+        engine::Engine,
+        movegen::MoveGen,
+        moves::Move,
+    };
 
     #[test]
     pub fn finds_best() {
-        let mut engine: Engine<DefaultMoveGen> = Engine::new();
+        let mut engine: Engine = Engine::new();
         engine.set_board(Board::from_fen(
             "1k6/1pp2Q2/p7/4q3/5R2/7P/P5PK/1r6 b - - 0 1",
         ));
@@ -51,7 +56,7 @@ mod __ {
 
         // panic!("{}", puzzles.size_hint().0);
 
-        let mut engine = Engine::<DefaultMoveGen>::new();
+        let mut engine = Engine::new();
         let _ = engine.add_wtime("1000");
         let _ = engine.add_btime("1000");
         for (fen, _, moves) in puzzles {
@@ -73,7 +78,7 @@ mod __ {
 
     #[test]
     pub fn is_3rep() {
-        let mut engine = Engine::<DefaultMoveGen>::new();
+        let mut engine = Engine::new();
         let board = Board::from_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
         engine.set_board(board);
 
@@ -94,7 +99,7 @@ mod __ {
     // should I just set fixed like 12 depth?
     #[test]
     pub fn perpetual_check() {
-        let mut engine = Engine::<DefaultMoveGen>::new();
+        let mut engine = Engine::new();
         let board = Board::from_fen("8/pp6/3k3p/1Q6/3P4/P6q/1PP5/5R1K w - - 0 1");
         engine.set_board(board);
         let _ = engine.add_wtime("3000");
@@ -115,9 +120,16 @@ mod __ {
         use crate::board::Square::*;
         let board = Board::from_fen("7b/8/1QQQ1P2/7n/7k/5r2/5r2/K7 b - - 0 1");
         let mov = Move::new(H5, F6);
+        let white_pin = MoveGen::pin_idea(&board, board.white_king.into(), Player::White);
+        let black_pin = MoveGen::pin_idea(&board, board.black_king.into(), Player::Black);
+        let wb_pin = (white_pin, black_pin);
 
-        let eval = DefaultMoveGen::see(&board, mov);
+        let eval = MoveGen::see(&board, wb_pin, mov);
         assert_eq!(100, eval);
+        let eval_thres = MoveGen::see_threshold(&board, wb_pin, mov, 100);
+        assert!(eval_thres);
+        let eval_thres = MoveGen::see_threshold(&board, wb_pin, mov, 101);
+        assert!(!eval_thres);
         // panic!("{}", eval)
     }
 
@@ -126,9 +138,16 @@ mod __ {
         use crate::board::Square::*;
         let board = Board::from_fen("8/8/5P2/7n/7k/8/8/K7 b - - 0 1");
         let mov = Move::new(H5, F6);
+        let white_pin = MoveGen::pin_idea(&board, board.white_king.into(), Player::White);
+        let black_pin = MoveGen::pin_idea(&board, board.black_king.into(), Player::Black);
+        let wb_pin = (white_pin, black_pin);
 
-        let eval = DefaultMoveGen::see(&board, mov);
+        let eval = MoveGen::see(&board, wb_pin, mov);
         assert_eq!(100, eval);
+        let eval_thres = MoveGen::see_threshold(&board, wb_pin, mov, 100);
+        assert!(eval_thres);
+        let eval_thres = MoveGen::see_threshold(&board, wb_pin, mov, 101);
+        assert!(!eval_thres);
         // panic!("{}", eval)
     }
 
@@ -137,9 +156,16 @@ mod __ {
         use crate::board::Square::*;
         let board = Board::from_fen("8/8/1Q3P2/7n/7k/8/8/K7 b - - 0 1");
         let mov = Move::new(H5, F6);
+        let white_pin = MoveGen::pin_idea(&board, board.white_king.into(), Player::White);
+        let black_pin = MoveGen::pin_idea(&board, board.black_king.into(), Player::Black);
+        let wb_pin = (white_pin, black_pin);
 
-        let eval = DefaultMoveGen::see(&board, mov);
+        let eval = MoveGen::see(&board, wb_pin, mov);
         assert_eq!(-200, eval);
+        let eval_thres = MoveGen::see_threshold(&board, wb_pin, mov, -200);
+        assert!(eval_thres);
+        let eval_thres = MoveGen::see_threshold(&board, wb_pin, mov, -199);
+        assert!(!eval_thres);
         // panic!("{}", eval)
     }
 
@@ -148,9 +174,16 @@ mod __ {
         use crate::board::Square::*;
         let board = Board::from_fen("7b/8/1Q3P2/7n/7k/8/8/K7 b - - 0 1");
         let mov = Move::new(H5, F6);
+        let white_pin = MoveGen::pin_idea(&board, board.white_king.into(), Player::White);
+        let black_pin = MoveGen::pin_idea(&board, board.black_king.into(), Player::Black);
+        let wb_pin = (white_pin, black_pin);
 
-        let eval = DefaultMoveGen::see(&board, mov);
+        let eval = MoveGen::see(&board, wb_pin, mov);
         assert_eq!(100, eval);
+        let eval_thres = MoveGen::see_threshold(&board, wb_pin, mov, 100);
+        assert!(eval_thres);
+        let eval_thres = MoveGen::see_threshold(&board, wb_pin, mov, 101);
+        assert!(!eval_thres);
         // panic!("{}", eval)
     }
     #[test]
@@ -158,9 +191,16 @@ mod __ {
         use crate::board::Square::*;
         let board = Board::from_fen("7b/8/1Q3P2/7n/7k/5R2/8/K7 b - - 0 1");
         let mov = Move::new(H5, F6);
+        let white_pin = MoveGen::pin_idea(&board, board.white_king.into(), Player::White);
+        let black_pin = MoveGen::pin_idea(&board, board.black_king.into(), Player::Black);
+        let wb_pin = (white_pin, black_pin);
 
-        let eval = DefaultMoveGen::see(&board, mov);
+        let eval = MoveGen::see(&board, wb_pin, mov);
         assert_eq!(0, eval);
+        let eval_thres = MoveGen::see_threshold(&board, wb_pin, mov, 0);
+        assert!(eval_thres);
+        let eval_thres = MoveGen::see_threshold(&board, wb_pin, mov, 1);
+        assert!(!eval_thres);
         // panic!("{}", eval)
     }
 
@@ -169,9 +209,70 @@ mod __ {
         use crate::board::Square::*;
         let board = Board::from_fen("8/8/5P2/7n/7k/8/8/K7 b - - 0 1");
         let mov = Move::new(H5, F6);
+        let white_pin = MoveGen::pin_idea(&board, board.white_king.into(), Player::White);
+        let black_pin = MoveGen::pin_idea(&board, board.black_king.into(), Player::Black);
+        let wb_pin = (white_pin, black_pin);
 
-        let eval = DefaultMoveGen::see(&board, mov);
+        let eval = MoveGen::see(&board, wb_pin, mov);
         assert_eq!(100, eval);
+        let eval_thres = MoveGen::see_threshold(&board, wb_pin, mov, 100);
+        assert!(eval_thres);
+        let eval_thres = MoveGen::see_threshold(&board, wb_pin, mov, 101);
+        assert!(!eval_thres);
+        // panic!("{}", eval)
+    }
+
+    #[test]
+    pub fn test_see_0() {
+        use crate::board::Square::*;
+        let board = Board::from_fen("4N3/8/5N2/7n/7k/8/8/K7 b - - 0 1");
+        let mov = Move::new(H5, F6);
+        let white_pin = MoveGen::pin_idea(&board, board.white_king.into(), Player::White);
+        let black_pin = MoveGen::pin_idea(&board, board.black_king.into(), Player::Black);
+        let wb_pin = (white_pin, black_pin);
+
+        let eval = MoveGen::see(&board, wb_pin, mov);
+        assert_eq!(0, eval);
+        let eval_thres = MoveGen::see_threshold(&board, wb_pin, mov, 0);
+        assert!(eval_thres);
+        let eval_thres = MoveGen::see_threshold(&board, wb_pin, mov, 1);
+        assert!(!eval_thres);
+        // panic!("{}", eval)
+    }
+
+    #[test]
+    pub fn test_see_king_recap_0() {
+        use crate::board::Square::*;
+        let board = Board::from_fen("3BN3/8/5N2/4k2n/8/8/8/K7 b - - 0 1");
+        let mov = Move::new(H5, F6);
+        let white_pin = MoveGen::pin_idea(&board, board.white_king.into(), Player::White);
+        let black_pin = MoveGen::pin_idea(&board, board.black_king.into(), Player::Black);
+        let wb_pin = (white_pin, black_pin);
+
+        let eval = MoveGen::see(&board, wb_pin, mov);
+        assert_eq!(0, eval);
+        let eval_thres = MoveGen::see_threshold(&board, wb_pin, mov, 0);
+        assert!(eval_thres);
+        let eval_thres = MoveGen::see_threshold(&board, wb_pin, mov, 1);
+        assert!(!eval_thres);
+        // panic!("{}", eval)
+    }
+
+    #[test]
+    pub fn test_see_king_recap_1() {
+        use crate::board::Square::*;
+        let board = Board::from_fen("4N3/8/5N2/4k2n/8/8/8/K7 b - - 0 1");
+        let mov = Move::new(H5, F6);
+        let white_pin = MoveGen::pin_idea(&board, board.white_king.into(), Player::White);
+        let black_pin = MoveGen::pin_idea(&board, board.black_king.into(), Player::Black);
+        let wb_pin = (white_pin, black_pin);
+
+        let eval = MoveGen::see(&board, wb_pin, mov);
+        assert_eq!(300, eval);
+        let eval_thres = MoveGen::see_threshold(&board, wb_pin, mov, 300);
+        assert!(eval_thres);
+        let eval_thres = MoveGen::see_threshold(&board, wb_pin, mov, 301);
+        assert!(!eval_thres);
         // panic!("{}", eval)
     }
 }

@@ -3,13 +3,11 @@ use std::{
     time::Instant,
 };
 
-use crate::{
-    bitboard::Bitboard, board::*, engine::Engine, eval::eval, movegen::DefaultMoveGen, moves::Move,
-};
+use crate::{bitboard::Bitboard, board::*, engine::Engine, eval::eval, moves::Move};
 
 pub fn uci() {
     let mut tt_size = 16;
-    let mut engine: Engine<DefaultMoveGen> = Engine::new();
+    let mut engine: Engine = Engine::new();
     let mut best_move = Move::null();
 
     let inp = stdin();
