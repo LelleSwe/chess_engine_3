@@ -1,17 +1,9 @@
-use core::{
-    clone::Clone,
-    cmp::{
-        Ord,
-        Ordering::{self, *},
-        Reverse,
-    },
-    iter::{Iterator, from_fn},
-};
+use core::{clone::Clone, cmp::Ord, iter::Iterator};
 
 use crate::{
     arrayvec::ArrayVec,
     bitboard::Bitboard,
-    board::{Board, Piece, Player},
+    board::{Board, Player},
     movegen::MoveGen,
     moves::{Move, MoveList},
 };
@@ -55,120 +47,6 @@ impl MoveList for MVVLVAMoveList {
 */
 const PIECE_VALUES: [i16; 7] = [0, 1, 3, 3, 5, 9, 0];
 
-impl MVVLVAMoveList {
-    pub fn new(board: &Board, movegen: &MoveGen) -> Self {
-        let mut ret = Self {
-            arr: ArrayVec::new(),
-        };
-
-        movegen.generate_captures(board, &mut ret);
-        for i in 0..ret.arr.size() as usize {
-            let mw = &mut ret.arr[i];
-            let mov = mw.0;
-            let from = mov.from_sq();
-            let to = mov.to_sq();
-
-            let fromp = board.get_piece(Bitboard::from(from));
-            let top = board.get_piece(Bitboard::from(to));
-
-            let fromv = PIECE_VALUES[u8::from(fromp) as usize];
-            let tov = PIECE_VALUES[u8::from(top) as usize];
-
-            mw.1 = 32 * tov - fromv;
-        }
-        ret.arr.sort_unstable_by(|a, b| b.1.cmp(&a.1));
-        ret
-    }
-
-    pub fn iter(&self) -> MVVLVAMoveListIter<'_> {
-        MVVLVAMoveListIter {
-            data: self,
-            index: 0,
-        }
-    }
-}
-
-pub struct MVVLVAMoveListIter<'a> {
-    data: &'a MVVLVAMoveList,
-    index: usize,
-}
-
-impl<'a> Iterator for MVVLVAMoveListIter<'a> {
-    type Item = &'a Move;
-    fn next(&mut self) -> Option<Self::Item> {
-        if self.index >= self.data.arr.size() {
-            return None;
-        }
-
-        let ret = self.data.arr.get_borrow(self.index);
-        self.index += 1;
-        Some(&ret.0)
-    }
-}
-
-pub struct HHMoveList {
-    arr: ArrayVec<Move, 256>,
-}
-
-impl MoveList for HHMoveList {
-    fn get(&self, idx: usize) -> Move {
-        self.arr.get(idx)
-    }
-    fn push(&mut self, elem: Move) {
-        self.arr.push(elem);
-    }
-    fn pop(&mut self) -> Move {
-        self.arr.pop()
-    }
-    fn last(&self) -> Move {
-        self.arr.last()
-    }
-    fn drop(&mut self) {
-        self.arr.drop();
-    }
-
-    fn len(&self) -> usize {
-        self.arr.size()
-    }
-}
-pub struct HHMoveListIter<'a> {
-    data: &'a HHMoveList,
-    index: usize,
-}
-
-impl<'a> Iterator for HHMoveListIter<'a> {
-    type Item = Move;
-    fn next(&mut self) -> Option<Self::Item> {
-        if self.index >= self.data.arr.size() {
-            return None;
-        }
-
-        let ret = self.data.arr.get_borrow(self.index);
-        self.index += 1;
-        Some(*ret)
-    }
-}
-impl HHMoveList {
-    pub fn new(board: &Board, movegen: &MoveGen, hh: &HHData) -> Self {
-        let mut ret = Self {
-            arr: ArrayVec::new(),
-        };
-        movegen.generate_quiets(board, &mut ret);
-
-        ret.arr
-            .sort_unstable_by_key(|&mov| -hh.score(mov, board.player));
-        ret
-    }
-
-    pub fn iter(&self) -> HHMoveListIter<'_> {
-        HHMoveListIter {
-            data: self,
-            index: 0,
-        }
-    }
-}
-
-const HH_INC: i64 = 1;
 pub struct HHData {
     hh_boards: [[[i64; 64]; 64]; 2],
 }
@@ -239,12 +117,6 @@ impl MoveKind {
         }
     }
 }
-
-// #[derive(Debug, PartialEq, Eq, Copy, Clone)]
-// pub struct MoveWrap {
-//     pub mov: Move,
-//     pub score: i32,
-// }
 
 #[derive(Debug, PartialEq, Eq, Copy, Clone)]
 enum Stage {
@@ -358,22 +230,8 @@ impl MultiList {
                     // should I just add an unsafe set_size function?
                     self.see_vals.push(false);
 
-                    // maybe classing en passant as capture bad idea idk idc fuck en passant
-                    // realised the if !skip_bad thing is super stupid and wrong
-                    // if !self.skip_bad {
-                    // wonder why the full see is faster than threshold. Idk
-                    // mw.1 = MoveGen::see(board, wb_pin, mov) as i16;
-                    // mw.1 += 1024
-                    //     * (MoveGen::see_threshold(board, wb_pin, mov, self.bad_see_cut as i32)
-                    //         as i16);
-                    // }
                     i += 1;
                 }
-                // let cmp = |a: &(Move, i16, i16), b: &(Move, i16, i16)| match a.2.cmp(&b.2) {
-                //     Greater => Greater,
-                //     Less => Less,
-                //     Equal => a.1.cmp(&b.1),
-                // };
                 self.captures.sort_unstable_by_key(|k| -k.1);
             }
 

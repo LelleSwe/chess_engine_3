@@ -9,7 +9,7 @@ use crate::{
     eval::eval,
     movegen::MoveGen,
     moves::Move,
-    mvvlvabfhh::{HHData, MVVLVAMoveList, MultiList},
+    mvvlvabfhh::{HHData, MultiList},
     transtable::{NodeType, TranspositionTable},
 };
 
@@ -67,7 +67,6 @@ impl Engine {
         }
         self.statis.increment_nodes();
 
-        // let mut best_score = CHECKMATE;
         self.ensure_movegen();
         let mut best_score = eval(self.get_movegen().unwrap(), self.get_board());
         if best_score >= beta {
@@ -77,18 +76,16 @@ impl Engine {
             alpha = best_score;
         }
 
-        // let mut move_list = MultiList::new(None);
-        // move_list.skip_quiets();
-        // // move_list.skip_bad_capts();
-        // // move_list.set_bad_see_cut(-100);
-        // while let Some(mov) = move_list.next(
-        //     self.get_board(),
-        //     self.get_movegen().unwrap(),
-        //     &self.search.hh,
-        // ) {
-        let move_list = MVVLVAMoveList::new(self.get_board(), self.get_movegen().unwrap());
-        for mov in move_list.iter() {
-            self.make_move(*mov);
+        let mut move_list = MultiList::new(None);
+        move_list.skip_quiets();
+        move_list.skip_bad_capts();
+        move_list.set_bad_see_cut(-100);
+        while let Some(mov) = move_list.next(
+            self.get_board(),
+            self.get_movegen().unwrap(),
+            &self.search.hh,
+        ) {
+            self.make_move(mov);
             let score = Self::negate_score(self.quiescence_search(-beta, -alpha)?);
             self.undo_move();
 
@@ -103,7 +100,6 @@ impl Engine {
             }
         }
 
-        // eval(self.get_movegen().unwrap(), self.get_board())
         Ok(best_score)
     }
 
