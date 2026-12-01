@@ -204,8 +204,8 @@ const MG_TABLE: [[i32; 64]; 12] = {
     while p <= u8::from(Piece::King) - 1 {
         let mut sq = 0;
         while sq < 64 {
-            ret[pc as usize][sq] = MG_VALUE[p as usize] + MG_PESTO_TABLE[p as usize][sq];
-            ret[pc as usize + 1][sq] = MG_VALUE[p as usize] + MG_PESTO_TABLE[p as usize][56 ^ sq];
+            ret[pc as usize][sq] = MG_VALUE[p as usize] + MG_PESTO_TABLE[p as usize][56 ^ sq];
+            ret[pc as usize + 1][sq] = MG_VALUE[p as usize] + MG_PESTO_TABLE[p as usize][sq];
 
             sq += 1;
         }
@@ -224,8 +224,8 @@ const EG_TABLE: [[i32; 64]; 12] = {
     while p <= u8::from(Piece::King) - 1 {
         let mut sq = 0;
         while sq < 64 {
-            ret[pc as usize][sq] = EG_VALUE[p as usize] + EG_PESTO_TABLE[p as usize][sq];
-            ret[pc as usize + 1][sq] = EG_VALUE[p as usize] + EG_PESTO_TABLE[p as usize][56 ^ sq];
+            ret[pc as usize][sq] = EG_VALUE[p as usize] + EG_PESTO_TABLE[p as usize][56 ^ sq];
+            ret[pc as usize + 1][sq] = EG_VALUE[p as usize] + EG_PESTO_TABLE[p as usize][sq];
 
             sq += 1;
         }
