@@ -5,6 +5,7 @@ use core::{
 };
 
 use crate::{
+    bitboard::Bitboard,
     engine::Engine,
     eval::eval,
     movegen::MoveGen,
@@ -164,6 +165,41 @@ impl Engine {
         // update that shit worked, +64 elo
         if !PV && !in_check && static_eval >= beta + rfp_margin {
             return Ok(static_eval);
+        }
+
+        // nmp
+        let any_piece = {
+            let mut ret = Bitboard(0);
+            let board = self.get_board();
+
+            ret |= board.get_all();
+            ret &= !board.white_pawn & !board.black_pawn & !board.white_king & !board.black_king;
+            ret
+        };
+        if !PV
+            && !in_check
+            && depth > 3
+            && any_piece.popcnt() >= 1
+            && static_eval >= beta
+            && !Self::is_mating_score(beta)
+        {
+            let r = 2 + depth / 4;
+            let depth = (depth - 1 - r).max(0);
+            self.make_move(Move::null());
+            let score = Self::negate_score(self.alpha_beta::<false, false>(
+                -beta,
+                -(beta - 1),
+                depth,
+                plies + 1,
+            )?);
+            self.undo_move();
+            if score >= beta {
+                return Ok(if Self::is_mating_score(score) {
+                    beta
+                } else {
+                    score
+                });
+            }
         }
 
         let mut best_move = Move::null();
