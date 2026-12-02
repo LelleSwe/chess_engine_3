@@ -8,6 +8,7 @@ use crate::{engine::Engine, moves::Move, zobrist::Zobrist};
 pub struct TranspositionTable {
     pub table: Vec<TTEntry>,
     pub size: usize,
+    filled: usize,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -89,6 +90,7 @@ impl TranspositionTable {
         Self {
             table: vec,
             size: size - 1,
+            filled: 0,
         }
     }
 
@@ -119,22 +121,26 @@ impl TranspositionTable {
         plies: i32,
     ) {
         let exist = self.get(hash);
-        if !exist.is_some_and(|e| e.depth > depth) {
-            let mut entry = TTEntry::new(
-                hash,
-                Self::score_to_tt(score, plies),
-                depth,
-                best_move,
-                node_type,
-            );
-            // grasping at straws but maybe this fixes bug idk
-            // update didn't fix, but still +15 elo so we ball ig
-            if exist.is_some_and(|e| e.hash == hash) && best_move == Move::null() {
-                entry.best_move = exist.unwrap().best_move;
-            }
-            // unsafe { *self.table.get_unchecked_mut(hash.0 as usize & self.mask) = entry };
-            *self.table.get_mut(hash.0 as usize % self.size).unwrap() = entry;
+        // kinda hacky check but whatever
+        if self.table[hash.0 as usize % self.size].hash.0 == 0 {
+            self.filled += 1;
         }
+        // if !exist.is_some_and(|e| e.depth > depth) {
+        let mut entry = TTEntry::new(
+            hash,
+            Self::score_to_tt(score, plies),
+            depth,
+            best_move,
+            node_type,
+        );
+        // grasping at straws but maybe this fixes bug idk
+        // update didn't fix, but still +15 elo so we ball ig
+        if exist.is_some_and(|e| e.hash == hash) && best_move == Move::null() {
+            entry.best_move = exist.unwrap().best_move;
+        }
+        // unsafe { *self.table.get_unchecked_mut(hash.0 as usize & self.mask) = entry };
+        *self.table.get_mut(hash.0 as usize % self.size).unwrap() = entry;
+        // }
     }
 
     pub fn clear(&mut self) {
@@ -160,5 +166,9 @@ impl TranspositionTable {
             return score + plies;
         }
         score
+    }
+
+    pub fn filled_size(&self) -> (usize, usize) {
+        (self.filled, self.size)
     }
 }

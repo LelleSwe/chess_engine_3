@@ -48,7 +48,7 @@ impl Engine {
                 depth += 1;
                 best_move = curr_best_move;
                 self.statis.set_best_score(score);
-                self.statis.print_status();
+                self.statis.print_status(self.tt.filled_size());
             }
 
             // if we already found mate then no need to continue

@@ -231,16 +231,17 @@ impl TimeStat {
         ret
     }
 
-    pub fn print_status(&self) {
+    pub fn print_status(&self, tt_fi_si: (usize, usize)) {
         let score_str = Self::format_score(self.best_score);
         let out = format!(
-            "info score {} depth {} time {} nodes {} nps {} pv {}",
+            "info score {} depth {} time {} nodes {} nps {} pv {} hashfull {}",
             score_str,
             self.depth,
             (self.timer.unwrap() - self.start.unwrap()).as_millis(),
             self.total_nodes,
             self.nps,
-            self.pv_table
+            self.pv_table,
+            (1000 * tt_fi_si.0) / tt_fi_si.1
         );
         println!("{}", out);
     }
