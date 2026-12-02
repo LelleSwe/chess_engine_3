@@ -30,6 +30,10 @@ pub fn uci() {
                 );
                 println!("uciok");
             }
+            "ucinewgame" => {
+                engine.new_game();
+                println!("isready")
+            }
             "print" => {
                 let arg = match parts.next() {
                     None => "",

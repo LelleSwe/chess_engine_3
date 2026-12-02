@@ -100,6 +100,18 @@ impl TranspositionTable {
         }
     }
 
+    pub fn clear(&mut self) {
+        self.table.iter_mut().for_each(|e| {
+            *e = TTEntry {
+                hash: Zobrist(0),
+                score: 0,
+                depth: 0,
+                best_move: Move::null(),
+                node_type: NodeType::Exact,
+            }
+        })
+    }
+
     pub fn score_to_tt(score: i32, plies: i32) -> i32 {
         if Engine::is_mating_score(score) {
             return score + plies;

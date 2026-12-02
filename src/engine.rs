@@ -183,6 +183,13 @@ impl Engine {
         };
     }
 
+    // from ucinewgame. Clears shit like tt and hh
+    pub fn new_game(&mut self) {
+        self.clear();
+        self.tt.clear();
+        self.search.hh.clear();
+    }
+
     pub fn make_random(&mut self) {
         let mut list = DefaultMoveList::new();
         self.ensure_movegen();

@@ -94,6 +94,13 @@ impl HHData {
                 .for_each(|e2| e2.iter_mut().for_each(|e3| *e3 /= 2))
         });
     }
+
+    pub fn clear(&mut self) {
+        self.hh_boards.iter_mut().for_each(|e1| {
+            e1.iter_mut()
+                .for_each(|e2| e2.iter_mut().for_each(|e3| *e3 = 0))
+        });
+    }
 }
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
