@@ -1,17 +1,32 @@
-use core::fmt::Display;
+use core::{
+    convert::{From, Into},
+    fmt::Display,
+};
 
 use crate::{engine::Engine, moves::Move, zobrist::Zobrist};
 
 pub struct TranspositionTable {
     pub table: Vec<TTEntry>,
-    pub mask: usize,
+    pub size: usize,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NodeType {
-    Exact,
-    Alpha,
-    Beta,
+    Exact = 0,
+    Alpha = 1,
+    Beta = 2,
+}
+
+impl From<i32> for NodeType {
+    fn from(value: i32) -> Self {
+        use NodeType::*;
+        match value {
+            0 => Exact,
+            1 => Alpha,
+            2 => Beta,
+            _ => unreachable!("{}", value),
+        }
+    }
 }
 
 impl Display for NodeType {
@@ -28,36 +43,58 @@ impl Display for NodeType {
 #[derive(Debug, Clone, Copy)]
 pub struct TTEntry {
     pub hash: Zobrist,
-    pub score: i32,
+    score_nt: i32,
     pub depth: i16,
     pub best_move: Move,
-    pub node_type: NodeType,
+}
+
+impl TTEntry {
+    pub fn new(hash: Zobrist, score: i32, depth: i16, best_move: Move, nodetype: NodeType) -> Self {
+        Self {
+            hash,
+            score_nt: Self::node_score_to_tt(score, nodetype),
+            depth,
+            best_move,
+        }
+    }
+
+    fn node_score_to_tt(score: i32, nodetype: NodeType) -> i32 {
+        let nt = nodetype as i32;
+        (score * 4) | nt
+    }
+
+    fn tt_to_node_score(ns: i32) -> (i32, NodeType) {
+        let score = ns >> 2;
+        let nt: NodeType = (ns & 3).into();
+        (score, nt)
+    }
+
+    pub fn get_scoretype(&self) -> (i32, NodeType) {
+        Self::tt_to_node_score(self.score_nt)
+    }
 }
 
 impl TranspositionTable {
-    pub fn new(size: usize) -> Result<Self, ()> {
-        if !size.is_power_of_two() {
-            return Err(());
-        }
+    pub fn new(size: usize) -> Self {
         let mut vec = Vec::with_capacity(size);
         for _ in 0..size {
-            vec.push(TTEntry {
-                hash: Zobrist(0),
-                score: 0,
-                depth: 0,
-                best_move: Move::null(),
-                node_type: NodeType::Exact,
-            });
+            vec.push(TTEntry::new(
+                Zobrist(0),
+                0,
+                0,
+                Move::null(),
+                NodeType::Exact,
+            ));
         }
-        Ok(Self {
+        Self {
             table: vec,
-            mask: size - 1,
-        })
+            size: size - 1,
+        }
     }
 
     pub fn get(&self, hash: Zobrist) -> Option<TTEntry> {
         // let val = unsafe { self.table.get_unchecked(hash.0 as usize & self.mask) };
-        let val = self.table.get(hash.0 as usize & self.mask).unwrap();
+        let val = self.table.get(hash.0 as usize % self.size).unwrap();
         match val.hash == hash {
             true => Some(*val),
             false => None,
@@ -65,7 +102,7 @@ impl TranspositionTable {
     }
 
     pub fn get_mut(&mut self, hash: Zobrist) -> Option<&mut TTEntry> {
-        let val = unsafe { self.table.get_unchecked_mut(hash.0 as usize & self.mask) };
+        let val = unsafe { self.table.get_unchecked_mut(hash.0 as usize % self.size) };
         match val.hash == hash {
             true => Some(val),
             false => None,
@@ -83,33 +120,27 @@ impl TranspositionTable {
     ) {
         let exist = self.get(hash);
         if !exist.is_some_and(|e| e.depth > depth) {
-            let mut entry = TTEntry {
+            let mut entry = TTEntry::new(
                 hash,
-                score: Self::score_to_tt(score, plies),
+                Self::score_to_tt(score, plies),
                 depth,
                 best_move,
                 node_type,
-            };
+            );
             // grasping at straws but maybe this fixes bug idk
             // update didn't fix, but still +15 elo so we ball ig
             if exist.is_some_and(|e| e.hash == hash) && best_move == Move::null() {
                 entry.best_move = exist.unwrap().best_move;
             }
             // unsafe { *self.table.get_unchecked_mut(hash.0 as usize & self.mask) = entry };
-            *self.table.get_mut(hash.0 as usize & self.mask).unwrap() = entry;
+            *self.table.get_mut(hash.0 as usize % self.size).unwrap() = entry;
         }
     }
 
     pub fn clear(&mut self) {
-        self.table.iter_mut().for_each(|e| {
-            *e = TTEntry {
-                hash: Zobrist(0),
-                score: 0,
-                depth: 0,
-                best_move: Move::null(),
-                node_type: NodeType::Exact,
-            }
-        })
+        self.table
+            .iter_mut()
+            .for_each(|e| *e = TTEntry::new(Zobrist(0), 0, 0, Move::null(), NodeType::Exact))
     }
 
     pub fn score_to_tt(score: i32, plies: i32) -> i32 {

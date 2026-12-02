@@ -32,7 +32,7 @@ impl Engine {
             ply_count: 0,
             statis: TimeStat::new(),
             search: SearchData { hh: HHData::new() },
-            tt: TranspositionTable::new(1 << 22).unwrap(),
+            tt: TranspositionTable::new(1 << 22),
             repeat: HashMap::with_hasher(IdHash::new()),
         }
     }
@@ -172,15 +172,7 @@ impl Engine {
     pub fn set_tt_size(&mut self, mut size: usize) {
         size <<= 20;
         let amount = size / size_of::<TTEntry>();
-        let rounded: usize = {
-            let width = usize::BITS - 1 - amount.leading_zeros();
-            1 << width
-        };
-        assert!(rounded.next_power_of_two() == rounded);
-        match TranspositionTable::new(rounded) {
-            Ok(s) => self.tt = s,
-            Err(_) => println!("Error, TT size must be a power of 2."),
-        };
+        self.tt = TranspositionTable::new(amount);
     }
 
     // from ucinewgame. Clears shit like tt and hh

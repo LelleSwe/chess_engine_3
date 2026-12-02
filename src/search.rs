@@ -139,12 +139,13 @@ impl Engine {
         let mut best_score = CHECKMATE;
         let mut tt_move = None;
         if let Some(entry) = self.tt.get(self.get_board().hash) {
-            let forced = TranspositionTable::tt_to_score(entry.score, plies as i32);
+            let (unadj, node_type) = entry.get_scoretype();
+            let forced = TranspositionTable::tt_to_score(unadj, plies as i32);
             if entry.depth >= depth as i16 {
                 if !ROOT && !PV {
-                    if entry.node_type == NodeType::Exact
-                        || (entry.node_type == NodeType::Beta && forced >= beta)
-                        || (entry.node_type == NodeType::Alpha && forced < alpha)
+                    if node_type == NodeType::Exact
+                        || (node_type == NodeType::Beta && forced >= beta)
+                        || (node_type == NodeType::Alpha && forced < alpha)
                     {
                         return Ok(forced);
                     }
