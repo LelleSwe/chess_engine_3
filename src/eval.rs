@@ -287,8 +287,9 @@ pub fn pesto_eval(board: &Board) -> i32 {
 
 pub fn eval(movegen: &MoveGen, board: &Board) -> i32 {
     let pesto = pesto_eval(board);
-    // let mobility = movegen.get_attacks::<false>(board).popcnt() as i32 * 5;
+    let mobility = movegen.get_attacks::<false>(board).popcnt() as i32
+        - movegen.get_attacks::<true>(board).popcnt() as i32;
 
-    // pesto + mobility
-    pesto
+    pesto + mobility * 3
+    // pesto
 }
