@@ -32,16 +32,64 @@ impl Engine {
         let mut depth = self.statis.search_depth.unwrap_or(1) as i32;
         let mut best_move = Move::null();
         self.statis.should_search = true;
-        while !self.statis.soft_deadline_passed() && !self.statis.passed_depth(depth as i64) {
+        'do_search: while !self.statis.soft_deadline_passed()
+            && !self.statis.passed_depth(depth as i64)
+        {
             // in some cases we can fully exhaust the search space, and need to break early
             if depth >= 1024 {
                 break;
             }
             self.statis.set_depth(depth);
-            let score = match self.alpha_beta::<true, true>(CHECKMATE, -CHECKMATE, depth, 0) {
-                Ok(s) => s,
-                Err(()) => break,
+            let tt_entry = self.tt.get(self.get_board().hash);
+            let score = if depth < 6
+                || tt_entry.is_none()
+                || tt_entry.is_some_and(|e| {
+                    let (s, _) = e.get_scoretype();
+                    Self::is_mating_score(s) || Self::gets_mated_score(s)
+                }) {
+                match self.alpha_beta::<true, true>(CHECKMATE, -CHECKMATE, depth, 0) {
+                    Ok(s) => s,
+                    Err(()) => break 'do_search,
+                }
+            }
+            // aspiration windows stuff
+            else {
+                // since depth > 1 we have done a search and tt entry must exist by
+                // since we ban
+                let (base, _) = tt_entry.unwrap().get_scoretype();
+                let mut diff = 20;
+                let mut lo = (base - diff).max(CHECKMATE);
+                let mut hi = (base + diff).min(-CHECKMATE);
+                loop {
+                    let score = match self.alpha_beta::<true, true>(lo, hi, depth, 0) {
+                        Ok(s) => s,
+                        Err(()) => break 'do_search,
+                    };
+
+                    const IT: i32 = 512;
+                    diff = (diff * 5) / 3;
+                    if score < lo {
+                        if diff < IT {
+                            lo = (score - diff).max(CHECKMATE);
+                        } else {
+                            lo = CHECKMATE;
+                        }
+                        continue;
+                    }
+                    if score > hi {
+                        if diff < IT {
+                            hi = (score + diff).min(-CHECKMATE);
+                        } else {
+                            hi = -CHECKMATE;
+                        }
+
+                        continue;
+                    }
+
+                    break score;
+                }
             };
+
             let curr_best_move = self.statis.best_move;
 
             if self.statis.should_search {
@@ -258,6 +306,13 @@ impl Engine {
             }
             self.undo_move();
 
+            // spicy idea found in davber engine. If root, then first move is tt. tt will
+            // likely be real PV, so it failing low will very likely be bc
+            // aspiration windows were too strict
+            // if not then f us now we do full window search instead :P
+            if ROOT && move_count == 1 && score < alpha {
+                return Ok(score);
+            }
             if score > best_score {
                 best_score = score;
                 if score > alpha {
