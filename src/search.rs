@@ -8,9 +8,9 @@ use crate::{
     bitboard::Bitboard,
     engine::Engine,
     eval::eval,
+    move_ordering::{HHData, KillerData, MultiList},
     movegen::MoveGen,
     moves::Move,
-    mvvlvabfhh::{HHData, MultiList},
     transtable::{NodeType, TranspositionTable},
 };
 
@@ -18,6 +18,7 @@ pub const CHECKMATE: i32 = -100_000;
 
 pub struct SearchData {
     pub hh: HHData,
+    pub kl: KillerData,
 }
 
 impl Engine {
@@ -133,6 +134,8 @@ impl Engine {
             self.get_board(),
             self.get_movegen().unwrap(),
             &self.search.hh,
+            &self.search.kl,
+            0, // kinda hacky but whatever we don't look at quiets anyway
         ) {
             self.make_move(mov);
             let score = Self::negate_score(self.quiescence_search(-beta, -alpha)?);
@@ -161,10 +164,7 @@ impl Engine {
     ) -> Result<i32, ()> {
         self.statis.pv_table.set_plies(plies);
         // 3-fold repetition detection
-        if self.is_3rep() {
-            return Ok(0);
-        }
-        if self.get_board().move50 == 100 {
+        if self.is_3rep() || self.get_board().move50 == 100 {
             return Ok(0);
         }
 
@@ -259,6 +259,8 @@ impl Engine {
             self.get_board(),
             self.get_movegen().unwrap(),
             &self.search.hh,
+            &self.search.kl,
+            plies,
         ) {
             move_count += 1;
             self.make_move(mov);
@@ -336,13 +338,17 @@ impl Engine {
                     NodeType::Beta,
                     plies as i32,
                 );
-                if move_list.is_quiet() {
+                // realized that going by stages is flawed, tt move can be quiet and then check fails
+                // so we check per move now too
+                // okay nevermind 0 elo diff whatever
+                if move_list.is_quiet() || self.get_board().is_quiet(mov) {
+                    self.search.kl.write(mov, plies);
                     // ciekce in discord said depth^2 was ass so we're trying his idea instead
                     // okay linear was like +16 over quadratic we ball
                     let bonus = (300 * depth - 300).min(2500);
                     self.search.hh.update(mov, self.get_board().player, bonus);
 
-                    for mov in move_list.quiets().take_while(|&e| e != best_move) {
+                    for mov in move_list.quiets().take(move_list.qui_idx) {
                         self.search.hh.update(mov, self.get_board().player, -bonus);
                     }
                 }

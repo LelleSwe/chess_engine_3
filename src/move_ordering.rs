@@ -8,29 +8,48 @@ use crate::{
     moves::{Move, MoveList},
 };
 
-pub struct MVVLVAMoveList {
-    arr: ArrayVec<(Move, i16), 256>,
+// prob fine?
+const MAX_PLIES: usize = 1024;
+const MAX_KILLERS: usize = 2;
+const KILLER_VAL: i16 = i16::MAX;
+pub struct KillerData {
+    table: [[Move; MAX_KILLERS]; MAX_PLIES],
 }
 
-impl MoveList for MVVLVAMoveList {
-    fn get(&self, idx: usize) -> Move {
-        self.arr.get(idx).0
-    }
-    fn push(&mut self, elem: Move) {
-        self.arr.push((elem, 0));
-    }
-    fn pop(&mut self) -> Move {
-        self.arr.pop().0
-    }
-    fn last(&self) -> Move {
-        self.arr.last().0
-    }
-    fn drop(&mut self) {
-        self.arr.drop();
+impl KillerData {
+    pub fn new() -> Self {
+        Self {
+            table: [[Move::null(); MAX_KILLERS]; MAX_PLIES],
+        }
     }
 
-    fn len(&self) -> usize {
-        self.arr.size()
+    pub fn write(&mut self, mov: Move, plies: usize) {
+        if !self.read(plies, mov) {
+            let mut tmp = self.table[plies][0];
+            self.table[plies][0] = mov;
+            for i in 1..MAX_KILLERS {
+                let tmp2 = tmp;
+                tmp = self.table[plies][i];
+                self.table[plies][i] = tmp2;
+            }
+        }
+
+        // from amber's old message in ep discord
+        // killers are all local, so from a very far away branch they won't help
+        // so we discard the later ones when writing
+        // so they can't interfere with ordering for non-local nodes
+        // smth like that anyway
+        unsafe {
+            self.table
+                .get_unchecked_mut(plies + 1)
+                .iter_mut()
+                .for_each(|e| *e = Move::null());
+        }
+    }
+
+    pub fn read(&self, plies: usize, mov: Move) -> bool {
+        // self.table[plies].contains(&mov)
+        unsafe { self.table.get_unchecked(plies).contains(&mov) }
     }
 }
 
@@ -129,6 +148,7 @@ impl MoveKind {
 enum Stage {
     TT,
     GoodCapture,
+    Killer,
     Quiet,
     BadCapture,
     Done,
@@ -146,7 +166,7 @@ pub struct MultiList {
     skip_bad: bool,
     bad_see_cut: i16,
     quiets: ArrayVec<(Move, i16), 256>,
-    qui_idx: usize,
+    pub qui_idx: usize,
     qui_gend: bool,
     skip_quiet: bool,
 }
@@ -204,7 +224,14 @@ impl MultiList {
         }
     }
 
-    pub fn next(&mut self, board: &Board, mg: &MoveGen, hh: &HHData) -> Option<Move> {
+    pub fn next(
+        &mut self,
+        board: &Board,
+        mg: &MoveGen,
+        hh: &HHData,
+        kill: &KillerData,
+        plies: usize,
+    ) -> Option<Move> {
         if self.stage == Stage::TT {
             self.stage = Stage::GoodCapture;
             if self.tt.is_some() {
@@ -278,7 +305,12 @@ impl MultiList {
                     let mw = self.quiets.get_borrow_mut(i);
                     let mov = mw.0;
 
-                    mw.1 = hh.score(mov, board.player) as i16;
+                    // I guess killers are just a part of quiets now
+                    mw.1 = if kill.read(plies, mov) {
+                        KILLER_VAL
+                    } else {
+                        hh.score(mov, board.player) as i16
+                    };
                     i += 1;
                 }
                 self.quiets.sort_unstable_by_key(|e| -e.1);

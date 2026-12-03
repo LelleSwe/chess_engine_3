@@ -3,9 +3,9 @@ use std::collections::HashMap;
 
 use crate::{
     board::Board,
+    move_ordering::{HHData, KillerData},
     movegen::MoveGen,
     moves::{DefaultMoveList, Move, MoveList},
-    mvvlvabfhh::HHData,
     search::SearchData,
     timestat::TimeStat,
     transtable::{TTEntry, TranspositionTable},
@@ -31,7 +31,10 @@ impl Engine {
             movegens: vec![Some(MoveGen::new(&Board::default()))],
             ply_count: 0,
             statis: TimeStat::new(),
-            search: SearchData { hh: HHData::new() },
+            search: SearchData {
+                hh: HHData::new(),
+                kl: KillerData::new(),
+            },
             tt: TranspositionTable::new(1 << 22),
             repeat: HashMap::with_hasher(IdHash::new()),
         }

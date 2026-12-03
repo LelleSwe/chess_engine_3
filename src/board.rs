@@ -774,6 +774,44 @@ impl Board {
     pub fn regen_hash(&mut self) {
         self.hash = Zobrist::derive(self)
     }
+
+    pub fn is_capture(&self, mov: Move) -> bool {
+        let to_sq = mov.to_sq();
+        let to_bb = Bitboard::from(to_sq);
+        if self.get_piece(to_bb) != Piece::NoPiece {
+            return true;
+        }
+
+        // because en passant sucks
+        let fr_sq = mov.from_sq();
+        let fr_bb = Bitboard::from(fr_sq);
+        let fr_p = self.get_piece(fr_bb);
+        if fr_p == Piece::Pawn {
+            if (fr_sq as i32 - to_sq as i32) % 8 != 0 {
+                return true;
+            }
+        }
+        false
+    }
+
+    pub fn is_quiet(&self, mov: Move) -> bool {
+        let to_sq = mov.to_sq();
+        let to_bb = Bitboard::from(to_sq);
+        if self.get_piece(to_bb) != Piece::NoPiece {
+            return false;
+        }
+
+        // because en passant sucks
+        let fr_sq = mov.from_sq();
+        let fr_bb = Bitboard::from(fr_sq);
+        let fr_p = self.get_piece(fr_bb);
+        if fr_p == Piece::Pawn {
+            if (fr_sq as i32 - to_sq as i32) % 8 != 0 {
+                return false;
+            }
+        }
+        true
+    }
 }
 
 impl Display for Board {
