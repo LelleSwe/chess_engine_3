@@ -56,7 +56,8 @@ impl Engine {
             // aspiration windows stuff
             else {
                 // since depth > 1 we have done a search and tt entry must exist by
-                // since we ban
+                // since we ban beta cutoffs at root (and initial search is with CHECKMATE alpha)
+                // the node must be exact
                 let (base, _) = tt_entry.unwrap().get_scoretype();
                 let mut diff = 20;
                 let mut lo = (base - diff).max(CHECKMATE);
@@ -262,6 +263,21 @@ impl Engine {
             &self.search.kl,
             plies,
         ) {
+            // try some futility, see what happens
+            if !PV
+                && move_count > 1
+                && !in_check
+                && depth <= 5
+                && !Self::is_mating_score(best_score)
+                && !Self::gets_mated_score(best_score)
+                && self.get_board().is_quiet(mov)
+            {
+                let fp_margin = 300 + 150 * depth;
+                if best_score + fp_margin <= alpha {
+                    move_list.skip_quiets();
+                }
+            }
+
             move_count += 1;
             self.make_move(mov);
             let mut score = 0;
