@@ -24,6 +24,8 @@ pub struct TimeStat {
     timer: Option<Instant>,
     soft_deadline: Option<Instant>,
     hard_deadline: Option<Instant>,
+    soft_nodes: Option<u64>,
+    hard_nodes: Option<u64>,
     // I think this thing kind of big, so  that why stack overflow
     // guess make sense 2mb extra on stack in tests causes issues?
     pub pv_table: Box<PVTable>,
@@ -50,6 +52,8 @@ impl TimeStat {
             timer: None,
             soft_deadline: None,
             hard_deadline: None,
+            soft_nodes: None,
+            hard_nodes: None,
             pv_table: Box::new(PVTable::new()),
         }
     }
@@ -110,6 +114,22 @@ impl TimeStat {
         self.movetime = Some(Duration::from_millis(millis));
         Ok(())
     }
+    pub fn add_softnodes(&mut self, nodes: &str) -> Result<(), ()> {
+        let nodes = match u64::from_str_radix(nodes, 10) {
+            Ok(s) => s,
+            Err(_) => return Err(()),
+        };
+        self.soft_nodes = Some(nodes);
+        Ok(())
+    }
+    pub fn add_hardnodes(&mut self, nodes: &str) -> Result<(), ()> {
+        let nodes = match u64::from_str_radix(nodes, 10) {
+            Ok(s) => s,
+            Err(_) => return Err(()),
+        };
+        self.hard_nodes = Some(nodes);
+        Ok(())
+    }
 
     pub fn calc_deadlines(&mut self, player: Player) {
         self.start = Some(Instant::now());
@@ -128,7 +148,12 @@ impl TimeStat {
         }
         let mut search_time = Duration::new(0, 0);
 
-        if stime.is_none() && self.movetime.is_none() && self.search_depth.is_none() {
+        if stime.is_none()
+            && self.movetime.is_none()
+            && self.search_depth.is_none()
+            && self.hard_nodes.is_none()
+            && self.soft_nodes.is_none()
+        {
             self.search_depth = Some(6);
         }
 
@@ -180,16 +205,20 @@ impl TimeStat {
     }
 
     pub fn soft_deadline_passed(&self) -> bool {
-        match self.soft_deadline {
-            Some(s) => s < self.timer.unwrap(),
-            None => false,
+        match (self.soft_nodes, self.soft_deadline) {
+            (Some(d), Some(s)) => s < self.timer.unwrap() || d < self.total_nodes as u64,
+            (Some(d), None) => d < self.total_nodes as u64,
+            (None, Some(s)) => s < self.timer.unwrap(),
+            _ => false,
         }
     }
 
     pub fn hard_deadline_passed(&self) -> bool {
-        match self.hard_deadline {
-            Some(s) => s < self.timer.unwrap(),
-            None => false,
+        match (self.hard_nodes, self.hard_deadline) {
+            (Some(d), Some(s)) => s < self.timer.unwrap() || d < self.total_nodes as u64,
+            (Some(d), None) => d < self.total_nodes as u64,
+            (None, Some(s)) => s < self.timer.unwrap(),
+            _ => false,
         }
     }
 
@@ -217,7 +246,11 @@ impl TimeStat {
         // tune these constants based on how fast search is
         const PROBE_INTERVAL: i64 = 1 << 16;
         const PRINT_INTERVAL: i64 = 1 << 20;
-        if self.total_nodes % PROBE_INTERVAL == 0 {
+        if self.total_nodes % PROBE_INTERVAL == 0
+            || self
+                .hard_nodes
+                .is_some_and(|e| e <= self.total_nodes as u64)
+        {
             self.update();
 
             if self.total_nodes % PRINT_INTERVAL == 0 && self.total_nodes > 0 {

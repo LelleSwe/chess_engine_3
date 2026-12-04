@@ -165,7 +165,11 @@ impl Engine {
     ) -> Result<i32, ()> {
         self.statis.pv_table.set_plies(plies);
         // 3-fold repetition detection
-        if self.is_3rep() || self.get_board().move50 == 100 {
+        // if we are in root and 2+ rep, there is still legal moves available,
+        // so we have to pick something. If it's 3rep the game is over anyway so who cares.
+        // hoped 2+ rep would strenghten the engine a little since we can skip 4 plies at times,
+        // but doesn't seem like it oh well. Prob too rare ig
+        if (!ROOT && self.is_2p_rep()) || self.is_3rep() || self.get_board().move50 == 100 {
             return Ok(0);
         }
 

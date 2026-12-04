@@ -120,6 +120,8 @@ pub fn uci() {
                         "movestogo" => engine.add_movestogo(parts.next().unwrap()),
                         "depth" => engine.add_depth(parts.next().unwrap()),
                         "movetime" => engine.add_movetime(parts.next().unwrap()),
+                        "softnodes" => engine.add_softnodes(parts.next().unwrap()),
+                        "hardnodes" => engine.add_hardnodes(parts.next().unwrap()),
                         _ => Ok(()),
                     };
                 }
@@ -184,6 +186,10 @@ pub fn uci() {
 
             "makebest" => {
                 engine.make_move(best_move);
+            }
+
+            "playrandom" => {
+                engine.make_random();
             }
 
             _ => (),

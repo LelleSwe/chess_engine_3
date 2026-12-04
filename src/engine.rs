@@ -127,9 +127,21 @@ impl Engine {
     pub fn add_movetime(&mut self, movetime: &str) -> Result<(), ()> {
         self.statis.add_movetime(movetime)
     }
+    pub fn add_softnodes(&mut self, nodes: &str) -> Result<(), ()> {
+        self.statis.add_softnodes(nodes)
+    }
+    pub fn add_hardnodes(&mut self, nodes: &str) -> Result<(), ()> {
+        self.statis.add_hardnodes(nodes)
+    }
 
     pub fn is_3rep(&self) -> bool {
         *self.repeat.get(&self.get_board().hash).unwrap_or(&0) >= 3
+    }
+    // maybe small gain not looking total 3 deep?
+    // shouldn't be bugged this time :pray:
+    // edit there was a bug, but not the one I expected so good enough
+    pub fn is_2p_rep(&self) -> bool {
+        *self.repeat.get(&self.get_board().hash).unwrap_or(&0) >= 2
     }
 
     pub fn perft<const DEBUG: bool, const BULK: bool>(&mut self, depth: u32) -> (i64, i64) {
@@ -186,6 +198,13 @@ impl Engine {
     }
 
     pub fn make_random(&mut self) {
+        let mov = self.get_random();
+        if !mov.is_null() {
+            self.make_move(mov);
+        }
+    }
+
+    pub fn get_random(&mut self) -> Move {
         let mut list = DefaultMoveList::new();
         self.ensure_movegen();
         self.get_movegen()
@@ -194,8 +213,12 @@ impl Engine {
         use core::range::RangeInclusive;
         use std::random::random;
 
+        if list.len() == 0 {
+            return Move::null();
+        }
+
         let range = RangeInclusive::from(0..=(list.len() - 1));
         let idx = random(range);
-        self.make_move(list.get(idx));
+        list.get(idx)
     }
 }
