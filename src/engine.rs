@@ -34,6 +34,7 @@ impl Engine {
             search: SearchData {
                 hh: HHData::new(),
                 kl: KillerData::new(),
+                imp: [0; 1024],
             },
             tt: TranspositionTable::new(1 << 22),
             repeat: HashMap::with_hasher(IdHash::new()),

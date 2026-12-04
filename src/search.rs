@@ -19,6 +19,7 @@ pub const CHECKMATE: i32 = -100_000;
 pub struct SearchData {
     pub hh: HHData,
     pub kl: KillerData,
+    pub imp: [i32; 1024],
 }
 
 impl Engine {
@@ -214,7 +215,14 @@ impl Engine {
             }
         }
         let static_eval = eval(self.get_movegen().unwrap(), self.get_board());
-        let rfp_margin = 150 * depth;
+        self.search.imp[plies] = static_eval;
+        let improving = if plies >= 2 {
+            static_eval - self.search.imp[plies - 2] > 0
+        } else {
+            false
+        };
+
+        let rfp_margin = 150 * (depth - improving as i32);
         // nmp didn't seem work, so let's try rfp instead
         // update that shit worked, +64 elo
         if !PV && !in_check && static_eval >= beta + rfp_margin {
