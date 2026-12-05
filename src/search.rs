@@ -224,7 +224,11 @@ impl Engine {
         mut depth: i32,
         plies: usize,
     ) -> Result<i32, ()> {
-        self.statis.pv_table.set_plies(plies);
+        // this fucks with aspiration windows for some reason
+        // maybe tt early return or smth?
+        if !ROOT && PV {
+            self.statis.pv_table.set_plies(plies);
+        }
         // 3-fold repetition detection
         // if we are in root and 2+ rep, there is still legal moves available,
         // so we have to pick something. If it's 3rep the game is over anyway so who cares.
@@ -497,7 +501,7 @@ impl PVTable {
     pub fn new() -> Self {
         Self {
             inner: [[Move::null(); MAXPVSIZE]; MAXPVSIZE],
-            len: [0; MAXPVSIZE],
+            len: [1; MAXPVSIZE],
         }
     }
 

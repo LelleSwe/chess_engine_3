@@ -76,6 +76,7 @@ mod __ {
         assert_eq!(2201, count)
     }
 
+    // position fen rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 moves b1c3 b8c6 c3b1 c6b8 b1c3 b8c6 c3b1 c6b8
     #[test]
     pub fn is_3rep() {
         let mut engine = Engine::new();

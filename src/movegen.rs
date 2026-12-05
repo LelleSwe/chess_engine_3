@@ -821,10 +821,62 @@ impl MoveGen {
             &WHITE_PAWN_PUSHES
         };
         let rank_prom = if board.player.into() {
-            &RANKS[1]
+            RANKS[1]
         } else {
-            &RANKS[6]
+            RANKS[6]
         };
+
+        let mask = if self.checkcnt != 0 {
+            self.checkers | self.checkslide
+        } else {
+            Bitboard::full()
+        };
+        let get_mask = |lookup: &[Bitboard; 64], pos| {
+            self.pin_mask(
+                pos,
+                lookup[pos.bitscan_lsb() as usize] & !board.get_combineds::<false>(),
+            ) & mask
+        };
+        for pawn in board.get_pawns::<false>() & !rank_prom {
+            for push in get_mask(pushes, pawn) & !board.get_all() {
+                let between_rank = if board.player.into() {
+                    &RANKS[5]
+                } else {
+                    &RANKS[2]
+                };
+                if i32::abs((push.bitscan_lsb() as i32) - (pawn.bitscan_lsb() as i32)) == 16
+                    && (*between_rank & FILES[(pawn.bitscan_lsb() % 8) as usize] & board.get_all())
+                        != Bitboard(0)
+                {
+                    continue;
+                }
+                let mov = Move::new(pawn.into(), push.into());
+                move_list.push(mov);
+            }
+        }
+    }
+
+    pub fn promotions<T: MoveList>(&self, board: &Board, move_list: &mut T) {
+        // if more than 2 checkers, then only king moves legal
+        if self.checkcnt >= 2 {
+            return;
+        }
+        let pushes = if board.player.into() {
+            &BLACK_PAWN_PUSHES
+        } else {
+            &WHITE_PAWN_PUSHES
+        };
+        let attacks = if board.player.into() {
+            &BLACK_PAWN_ATTACKS
+        } else {
+            &WHITE_PAWN_ATTACKS
+        };
+        let rank_prom = if board.player.into() {
+            RANKS[1]
+        } else {
+            RANKS[6]
+        };
+
         let promote_push = |move_list: &mut T, from, to| {
             move_list.push(Move::newp(from, to, Piece::Queen));
             move_list.push(Move::newp(from, to, Piece::Rook));
@@ -842,25 +894,12 @@ impl MoveGen {
                 lookup[pos.bitscan_lsb() as usize] & !board.get_combineds::<false>(),
             ) & mask
         };
-        for pawn in board.get_pawns::<false>() {
-            for push in get_mask(pushes, pawn) & !board.get_combineds::<true>() {
-                let between_rank = if board.player.into() {
-                    &RANKS[5]
-                } else {
-                    &RANKS[2]
-                };
-                if i32::abs((push.bitscan_lsb() as i32) - (pawn.bitscan_lsb() as i32)) == 16
-                    && (*between_rank & FILES[(pawn.bitscan_lsb() % 8) as usize] & board.get_all())
-                        != Bitboard(0)
-                {
-                    continue;
-                }
-                if pawn & *rank_prom != Bitboard(0) {
-                    promote_push(move_list, pawn.into(), push.into())
-                } else {
-                    let mov = Move::new(pawn.into(), push.into());
-                    move_list.push(mov);
-                }
+        for pawn in board.get_pawns::<false>() & rank_prom {
+            for att in get_mask(attacks, pawn) & board.get_combineds::<true>() {
+                promote_push(move_list, pawn.into(), att.into());
+            }
+            for pus in get_mask(pushes, pawn) & !board.get_all() {
+                promote_push(move_list, pawn.into(), pus.into());
             }
         }
     }
@@ -874,17 +913,6 @@ impl MoveGen {
         if self.checkcnt >= 2 {
             return;
         }
-        let rank_prom = if board.player.into() {
-            &RANKS[1]
-        } else {
-            &RANKS[6]
-        };
-        let promote_push = |move_list: &mut T, from, to| {
-            move_list.push(Move::newp(from, to, Piece::Queen));
-            move_list.push(Move::newp(from, to, Piece::Rook));
-            move_list.push(Move::newp(from, to, Piece::Knight));
-            move_list.push(Move::newp(from, to, Piece::Bishop));
-        };
         let mask = if self.checkcnt != 0 {
             self.checkers | self.checkslide
         } else {
@@ -901,14 +929,16 @@ impl MoveGen {
         } else {
             &WHITE_PAWN_ATTACKS
         };
-        for pawn in board.get_pawns::<false>() {
+        let rank_prom = if board.player.into() {
+            RANKS[1]
+        } else {
+            RANKS[6]
+        };
+
+        for pawn in board.get_pawns::<false>() & !rank_prom {
             for attack in get_mask(attacks, pawn) & board.get_combineds::<true>() {
-                if pawn & *rank_prom != Bitboard(0) {
-                    promote_push(move_list, pawn.into(), attack.into())
-                } else {
-                    let mov = Move::new(pawn.into(), attack.into());
-                    move_list.push(mov);
-                }
+                let mov = Move::new(pawn.into(), attack.into());
+                move_list.push(mov);
             }
             // en passant pins are holy complicated
             'may_passant: {
@@ -980,6 +1010,7 @@ impl MoveGen {
         // only cost like 6ns to do this instead of code duplication
         self.pawn_quiets::<T, PSEUDOLEGAL>(board, move_list);
         self.pawn_captures::<T, PSEUDOLEGAL>(board, move_list);
+        self.promotions(board, move_list);
     }
 
     fn castle_moves<T: MoveList, const PSEUDOLEGAL: bool>(&self, board: &Board, move_list: &mut T) {
@@ -1286,15 +1317,31 @@ impl MoveGen {
         let to_bb = Bitboard::from(to_sq);
         let mut occ = (board.white_combined | board.black_combined) & !Bitboard::from(init.to_sq());
         let from_bb = Bitboard::from(init.from_sq());
-        let initattack_pc = board.get_piece(from_bb);
+        let initattack_pc = if init.promotion() != NoPiece {
+            init.promotion()
+        } else {
+            board.get_piece(from_bb)
+        };
         let mut player = !board.player;
 
         let init_tar_pc = board.get_piece(Bitboard::from(init.to_sq()));
-        // we don't like en passant
         let mut score = if init_tar_pc != Piece::NoPiece {
             VALUES[init_tar_pc as usize - 1]
         } else {
-            100
+            // we don't like en passant
+            if board.enp_square.0 != 0
+                && Square::from(board.enp_square) == to_sq
+                && initattack_pc == Pawn
+            {
+                if board.player == White {
+                    occ ^= Bitboard(board.enp_square.0 >> 8);
+                } else {
+                    occ ^= Bitboard(board.enp_square.0 << 8);
+                }
+                100
+            } else {
+                0
+            }
         } - thres;
         if score < 0 {
             return false;
@@ -1554,6 +1601,8 @@ impl MoveGen {
         self.king_moves::<T, false>(board, move_list, mask);
         self.queen_moves::<T, false>(board, move_list, mask);
         self.bishop_moves::<T, false>(board, move_list, mask);
+        // technically not capture, but is noisy so whatever
+        self.promotions(board, move_list);
     }
     pub fn generate_quiets<T: MoveList>(&self, board: &Board, move_list: &mut T) {
         let mask = (!board.get_combineds::<true>()) & Bitboard::full();

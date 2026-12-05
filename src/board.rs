@@ -268,6 +268,15 @@ pub enum Square {
     A8, B8, C8, D8, E8, F8, G8, H8,
 }
 
+impl Square {
+    pub fn rank(&self) -> u8 {
+        (*self as u8) / 8
+    }
+    pub fn file(&self) -> u8 {
+        (*self as u8) % 8
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Player {
     White,
