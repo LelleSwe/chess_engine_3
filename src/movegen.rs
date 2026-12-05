@@ -93,7 +93,7 @@ pub const HYPQUINMASKS: [HypQuinMasks; 64] = {
     ret
 };
 
-const KING_ATTACKS: [Bitboard; 64] = {
+pub const KING_ATTACKS: [Bitboard; 64] = {
     let mut ret = [Bitboard(0); 64];
     let mut row = 0;
     while row < 8 {
@@ -128,7 +128,7 @@ const KING_ATTACKS: [Bitboard; 64] = {
     ret
 };
 
-const KNIGHT_ATTACKS: [Bitboard; 64] = {
+pub const KNIGHT_ATTACKS: [Bitboard; 64] = {
     let mut ret = [Bitboard(0); 64];
     let mut row = 0;
     let ranks: [i32; 8] = [1, 2, 2, 1, -1, -2, -2, -1];
@@ -156,7 +156,7 @@ const KNIGHT_ATTACKS: [Bitboard; 64] = {
     ret
 };
 
-const WHITE_PAWN_PUSHES: [Bitboard; 64] = {
+pub const WHITE_PAWN_PUSHES: [Bitboard; 64] = {
     let mut ret = [Bitboard::default(); 64];
     let mut row = 1;
 
@@ -176,7 +176,7 @@ const WHITE_PAWN_PUSHES: [Bitboard; 64] = {
     ret
 };
 
-const BLACK_PAWN_PUSHES: [Bitboard; 64] = {
+pub const BLACK_PAWN_PUSHES: [Bitboard; 64] = {
     let mut ret = [Bitboard::default(); 64];
     let mut row = 6;
 
@@ -196,7 +196,7 @@ const BLACK_PAWN_PUSHES: [Bitboard; 64] = {
     ret
 };
 
-const WHITE_PAWN_ATTACKS: [Bitboard; 64] = {
+pub const WHITE_PAWN_ATTACKS: [Bitboard; 64] = {
     let mut ret = [Bitboard::default(); 64];
     let mut row = 0;
 
@@ -218,7 +218,7 @@ const WHITE_PAWN_ATTACKS: [Bitboard; 64] = {
     ret
 };
 
-const BLACK_PAWN_ATTACKS: [Bitboard; 64] = {
+pub const BLACK_PAWN_ATTACKS: [Bitboard; 64] = {
     let mut ret = [Bitboard::default(); 64];
     let mut row = 7;
 

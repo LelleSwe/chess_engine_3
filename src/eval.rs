@@ -236,7 +236,7 @@ const EG_TABLE: [[i32; 64]; 12] = {
     ret
 };
 
-pub fn pesto_eval(board: &Board) -> i32 {
+pub fn pesto_eval(board: &Board) -> (i32, (i32, i32)) {
     let mut mg: [i32; 2] = [0, 0];
     let mut eg: [i32; 2] = [0, 0];
     let mut game_phase = 0;
@@ -278,18 +278,33 @@ pub fn pesto_eval(board: &Board) -> i32 {
     }
     let eg_phase = 24 - mg_phase;
 
-    (mg_score * mg_phase + eg_score * eg_phase) / 24
-        * match board.player {
-            Player::White => 1,
-            Player::Black => -1,
-        }
+    let score = (mg_score * mg_phase + eg_score * eg_phase) / 24;
+    (score, (mg_phase, eg_phase))
+}
+
+fn doubled_pawns(board: &Board) -> i32 {
+    let white = board.white_pawn;
+    let black = board.black_pawn;
+
+    let wpush = white << 8;
+    let bpush = black >> 8;
+    let wblock = (white & wpush).popcnt();
+    let bblock = (black & bpush).popcnt();
+    wblock as i32 - bblock as i32
 }
 
 pub fn eval(movegen: &MoveGen, board: &Board) -> i32 {
-    let pesto = pesto_eval(board);
+    let sign = match board.player {
+        Player::White => 1,
+        Player::Black => -1,
+    };
+    let (pesto, (mg_phase, eg_phase)) = pesto_eval(board);
     let mobility = movegen.get_attacks::<false>(board).popcnt() as i32
         - movegen.get_attacks::<true>(board).popcnt() as i32;
 
-    pesto + mobility * 3
+    let doubled = -10 * doubled_pawns(board);
+    let signed = sign * (pesto + doubled);
+
+    signed + mobility * 3
     // pesto
 }

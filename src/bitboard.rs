@@ -1,4 +1,5 @@
 use crate::board::Square;
+use core::ops::{Shl, ShlAssign, Shr, ShrAssign};
 use std::{
     fmt::Display,
     ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, BitXorAssign, Not},
@@ -30,6 +31,18 @@ impl Bitboard {
 
     pub const fn last(&self) -> Self {
         Bitboard(self.0 & self.0.wrapping_neg())
+    }
+
+    pub const fn file_extend(&self) -> Self {
+        let mut lo = self.0;
+        let mut hi = self.0;
+        lo |= lo >> 8;
+        hi |= hi << 8;
+        lo |= lo >> 16;
+        hi |= hi << 16;
+        lo |= lo >> 32;
+        hi |= hi << 32;
+        Self(hi | lo)
     }
 }
 
@@ -157,6 +170,29 @@ const impl Default for Bitboard {
 const impl From<Bitboard> for bool {
     fn from(value: Bitboard) -> Self {
         value.0 != 0
+    }
+}
+
+const impl Shl<u64> for Bitboard {
+    type Output = Self;
+    fn shl(self, rhs: u64) -> Self::Output {
+        Self(self.0 << rhs)
+    }
+}
+const impl ShlAssign<u64> for Bitboard {
+    fn shl_assign(&mut self, rhs: u64) {
+        self.0 <<= rhs
+    }
+}
+const impl Shr<u64> for Bitboard {
+    type Output = Self;
+    fn shr(self, rhs: u64) -> Self::Output {
+        Self(self.0 >> rhs)
+    }
+}
+const impl ShrAssign<u64> for Bitboard {
+    fn shr_assign(&mut self, rhs: u64) {
+        self.0 >>= rhs
     }
 }
 
