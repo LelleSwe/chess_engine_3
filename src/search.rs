@@ -113,14 +113,24 @@ impl Engine {
         best_move
     }
 
-    pub fn quiescence_search(&mut self, mut alpha: i32, beta: i32) -> Result<i32, ()> {
+    pub fn quiescence_search(
+        &mut self,
+        mut alpha: i32,
+        beta: i32,
+        plies: usize,
+    ) -> Result<i32, ()> {
         if !self.statis.should_search || self.statis.node_probe() {
             return Err(());
         }
         self.statis.increment_nodes();
 
         self.ensure_movegen();
-        let mut best_score = eval(self.get_movegen().unwrap(), self.get_board());
+        let in_check = self.get_movegen().unwrap().in_checkp();
+        let mut best_score = if in_check {
+            CHECKMATE
+        } else {
+            eval(self.get_movegen().unwrap(), self.get_board())
+        };
         if best_score >= beta {
             return Ok(best_score);
         }
@@ -129,7 +139,9 @@ impl Engine {
         }
 
         let mut move_list = MultiList::new(None);
-        move_list.skip_quiets();
+        if !in_check {
+            move_list.skip_quiets();
+        }
         move_list.skip_bad_capts();
         move_list.set_bad_see_cut(-100);
         while let Some(mov) = move_list.next(
@@ -137,10 +149,10 @@ impl Engine {
             self.get_movegen().unwrap(),
             &self.search.hh,
             &self.search.kl,
-            0, // kinda hacky but whatever we don't look at quiets anyway
+            plies, // kinda hacky but whatever we don't look at quiets anyway
         ) {
             self.make_move(mov);
-            let score = Self::negate_score(self.quiescence_search(-beta, -alpha)?);
+            let score = Self::negate_score(self.quiescence_search(-beta, -alpha, plies + 1)?);
             self.undo_move();
 
             if score > best_score {
@@ -186,7 +198,7 @@ impl Engine {
 
         self.ensure_movegen();
         if depth <= 0 {
-            return self.quiescence_search(alpha, beta);
+            return self.quiescence_search(alpha, beta, plies);
             // return Ok(eval(self.get_movegen().unwrap(), self.get_board()));
         }
 

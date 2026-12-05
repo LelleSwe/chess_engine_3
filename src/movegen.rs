@@ -1491,6 +1491,10 @@ impl MoveGen {
         movegen
     }
 
+    pub fn in_checkp(&self) -> bool {
+        self.checkcnt > 0
+    }
+
     /// generate the various attacks from the king's position, and if it overlaps a corresponding
     /// piece on opponents side, then they can see us too.
     pub fn in_check(board: &Board) -> bool {
