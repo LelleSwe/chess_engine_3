@@ -1,6 +1,6 @@
 use crate::{
     bitboard::Bitboard,
-    board::{Board, Piece, Player},
+    board::{Board, FILES, Piece, Player},
     movegen::MoveGen,
 };
 
@@ -293,6 +293,18 @@ fn doubled_pawns(board: &Board) -> i32 {
     wblock as i32 - bblock as i32
 }
 
+fn isolated_pawns(board: &Board) -> i32 {
+    let surround = |occ: Bitboard| {
+        let e = occ.file_extend();
+        let l = ((!FILES[0]) & e) << 1;
+        let r = ((!FILES[7]) & e) >> 1;
+        (occ & (l | r)) ^ occ
+    };
+    let w = surround(board.white_pawn);
+    let b = surround(board.black_pawn);
+    w.popcnt() as i32 - b.popcnt() as i32
+}
+
 pub fn eval(movegen: &MoveGen, board: &Board) -> i32 {
     let sign = match board.player {
         Player::White => 1,
@@ -303,7 +315,8 @@ pub fn eval(movegen: &MoveGen, board: &Board) -> i32 {
         - movegen.get_attacks::<true>(board).popcnt() as i32;
 
     let doubled = -10 * doubled_pawns(board);
-    let signed = sign * (pesto + doubled);
+    let isolated = -10 * isolated_pawns(board);
+    let signed = sign * (pesto + doubled + isolated);
 
     signed + mobility * 3
     // pesto

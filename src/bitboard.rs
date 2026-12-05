@@ -29,6 +29,14 @@ impl Bitboard {
         Bitboard(0xFFFFFFFFFFFFFFFFu64)
     }
 
+    pub const fn empty() -> Self {
+        Self(0)
+    }
+
+    pub const fn is_empty(&self) -> bool {
+        self.0 == 0
+    }
+
     pub const fn last(&self) -> Self {
         Bitboard(self.0 & self.0.wrapping_neg())
     }
