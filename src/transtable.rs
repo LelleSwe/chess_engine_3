@@ -82,7 +82,7 @@ impl TranspositionTable {
             vec.push(TTEntry::new(
                 Zobrist(0),
                 0,
-                0,
+                -10,
                 Move::null(),
                 NodeType::Exact,
             ));
@@ -122,7 +122,7 @@ impl TranspositionTable {
     ) {
         let exist = self.get(hash);
         // kinda hacky check but whatever
-        if self.table[hash.0 as usize % self.size].hash.0 == 0 {
+        if self.table[hash.0 as usize % self.size].depth == -10 {
             self.filled += 1;
         }
         // if !exist.is_some_and(|e| e.depth > depth) {
@@ -146,7 +146,7 @@ impl TranspositionTable {
     pub fn clear(&mut self) {
         self.table
             .iter_mut()
-            .for_each(|e| *e = TTEntry::new(Zobrist(0), 0, 0, Move::null(), NodeType::Exact))
+            .for_each(|e| *e = TTEntry::new(Zobrist(0), 0, -10, Move::null(), NodeType::Exact))
     }
 
     pub fn score_to_tt(score: i32, plies: i32) -> i32 {

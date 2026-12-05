@@ -36,7 +36,8 @@ impl Engine {
                 kl: KillerData::new(),
                 imp: [0; 1024],
             },
-            tt: TranspositionTable::new(1 << 22),
+            // tt size is default set in uci, as well as spinner setoption Hash
+            tt: TranspositionTable::new(1),
             repeat: HashMap::with_hasher(IdHash::new()),
         }
     }

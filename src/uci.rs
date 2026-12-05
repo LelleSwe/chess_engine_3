@@ -8,6 +8,7 @@ use crate::{bitboard::Bitboard, board::*, engine::Engine, eval::eval, moves::Mov
 pub fn uci() {
     let mut tt_size = 16;
     let mut engine: Engine = Engine::new();
+    engine.set_tt_size(tt_size);
     let mut best_move = Move::null();
 
     let inp = stdin();

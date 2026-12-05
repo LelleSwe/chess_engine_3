@@ -119,6 +119,10 @@ impl Engine {
         beta: i32,
         plies: usize,
     ) -> Result<i32, ()> {
+        if self.is_2p_rep() || self.get_board().move50 == 100 {
+            return Ok(0);
+        }
+
         if !self.statis.should_search || self.statis.node_probe() {
             return Err(());
         }
@@ -137,13 +141,35 @@ impl Engine {
         if best_score > alpha {
             alpha = best_score;
         }
+        let mut tt_move = None;
+        if let Some(entry) = self.tt.get(self.get_board().hash) {
+            let (unadj, node_type) = entry.get_scoretype();
+            let mut forced = TranspositionTable::tt_to_score(unadj, plies as i32);
+            // maybe this is the crash? Mate distance adjustment badness?
+            if forced < CHECKMATE {
+                forced = CHECKMATE;
+            } else if forced > -CHECKMATE {
+                forced = -CHECKMATE
+            }
+            if node_type == NodeType::Exact
+                || (node_type == NodeType::Beta && forced >= beta)
+                || (node_type == NodeType::Alpha && forced < alpha)
+            {
+                return Ok(forced);
+            }
+            if !entry.best_move.is_null() {
+                tt_move = Some(entry.best_move);
+            }
+        }
 
-        let mut move_list = MultiList::new(None);
+        let mut move_list = MultiList::new(tt_move);
         if !in_check {
             move_list.skip_quiets();
         }
         move_list.skip_bad_capts();
         move_list.set_bad_see_cut(-100);
+        // tt shit
+        let mut best_move = Move::null();
         while let Some(mov) = move_list.next(
             self.get_board(),
             self.get_movegen().unwrap(),
@@ -158,13 +184,31 @@ impl Engine {
             if score > best_score {
                 best_score = score;
                 if score > alpha {
+                    best_move = mov;
                     alpha = score;
                     if score >= beta {
+                        self.tt.set(
+                            self.get_board().hash,
+                            best_score,
+                            -1,
+                            best_move,
+                            NodeType::Beta,
+                            plies as i32,
+                        );
                         return Ok(score);
                     }
                 }
             }
         }
+
+        self.tt.set(
+            self.get_board().hash,
+            best_score,
+            -1,
+            best_move,
+            NodeType::Alpha,
+            plies as i32,
+        );
 
         Ok(best_score)
     }
