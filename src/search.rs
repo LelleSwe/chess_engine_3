@@ -141,7 +141,6 @@ impl Engine {
         if best_score > alpha {
             alpha = best_score;
         }
-        let mut tt_move = None;
         if let Some(entry) = self.tt.get(self.get_board().hash) {
             let (unadj, node_type) = entry.get_scoretype();
             let mut forced = TranspositionTable::tt_to_score(unadj, plies as i32);
@@ -157,12 +156,17 @@ impl Engine {
             {
                 return Ok(forced);
             }
-            if !entry.best_move.is_null() {
-                tt_move = Some(entry.best_move);
-            }
         }
 
-        let mut move_list = MultiList::new(tt_move);
+        // saw a really interesting comment in sf discord. So unlike regular search
+        // where tt move is generally best, in qsearch the tt move is generally bad.
+        // Extrapolating from the brief messages, I think the idea is that
+        // unlike in normal search where depth can prevent you from doing tt cutoffs,
+        // in qs we don't care about that. So if a cut-node, we just cut like normal (with beta
+        // bounds obv). Otherwise we get tt move and move on to loop. Since we didn't cut, then we
+        // know the move isn't great, so there's generally no reason for us to consider it first if
+        // e.g. mvv-lva could generate a good move to begin with
+        let mut move_list = MultiList::new(None);
         if !in_check {
             move_list.skip_quiets();
         }
