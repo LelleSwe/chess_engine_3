@@ -278,6 +278,11 @@ impl Engine {
                 tt_move = Some(entry.best_move);
             }
         }
+        // iir
+        if !ROOT && !in_check && tt_move.is_none() && depth > 3 {
+            depth -= 1;
+        }
+
         let static_eval = eval(self.get_movegen().unwrap(), self.get_board());
         self.search.imp[plies] = static_eval;
         let improving = if plies >= 2 {
