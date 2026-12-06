@@ -160,7 +160,7 @@ pub struct MultiList {
     tt: Option<Move>,
     captures: ArrayVec<(Move, i16), 256>,
     see_vals: ArrayVec<bool, 256>,
-    wb_pin: (Bitboard, Bitboard),
+    pub wb_pin: (Bitboard, Bitboard),
     cap_idx: usize,
     cap_gend: bool,
     skip_bad: bool,

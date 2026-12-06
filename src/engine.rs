@@ -74,6 +74,7 @@ impl Engine {
         self.boards.push(board);
         self.movegens.push(None);
         self.ply_count += 1;
+        self.statis.increment_nodes();
 
         if self.repeat.len() > 8192 {
             panic!("game was searched more than 8192 deep!")

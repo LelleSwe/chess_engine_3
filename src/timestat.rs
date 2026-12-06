@@ -19,6 +19,7 @@ pub struct TimeStat {
     pub best_move: Move,
     nps: i64,
     depth: i32,
+    seldepth: i32,
     best_score: i32,
     start: Option<Instant>,
     timer: Option<Instant>,
@@ -47,6 +48,7 @@ impl TimeStat {
             best_move: Move::null(),
             nps: 0,
             depth: 0,
+            seldepth: 0,
             best_score: 0,
             start: None,
             timer: None,
@@ -267,9 +269,10 @@ impl TimeStat {
     pub fn print_status(&self, tt_fi_si: (usize, usize)) {
         let score_str = Self::format_score(self.best_score);
         let out = format!(
-            "info score {} depth {} time {} nodes {} nps {} pv {} hashfull {}",
+            "info score {} depth {} seldepth {} time {} nodes {} nps {} pv {} hashfull {}",
             score_str,
             self.depth,
+            self.seldepth,
             (self.timer.unwrap() - self.start.unwrap()).as_millis(),
             self.total_nodes,
             self.nps,
@@ -285,5 +288,9 @@ impl TimeStat {
 
     pub fn best_score(&self) -> i32 {
         self.best_score
+    }
+
+    pub fn max_seldepth(&mut self, plies: usize) {
+        self.seldepth = self.seldepth.max(plies as i32)
     }
 }

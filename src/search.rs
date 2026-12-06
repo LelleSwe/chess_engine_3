@@ -126,7 +126,6 @@ impl Engine {
         if !self.statis.should_search || self.statis.node_probe() {
             return Err(());
         }
-        self.statis.increment_nodes();
 
         self.ensure_movegen();
         let in_check = self.get_movegen().unwrap().in_checkp();
@@ -246,7 +245,7 @@ impl Engine {
         if !self.statis.should_search || self.statis.node_probe() {
             return Err(());
         }
-        self.statis.increment_nodes();
+        self.statis.max_seldepth(plies);
 
         self.ensure_movegen();
         if depth <= 0 {
