@@ -179,7 +179,7 @@ impl Engine {
             self.get_movegen().unwrap(),
             &self.search.hh,
             &self.search.kl,
-            plies, // kinda hacky but whatever we don't look at quiets anyway
+            plies,
         ) {
             self.make_move(mov);
             let score = Self::negate_score(self.quiescence_search(-beta, -alpha, plies + 1)?);
@@ -260,7 +260,7 @@ impl Engine {
             let (unadj, node_type) = entry.get_scoretype();
             let forced = TranspositionTable::tt_to_score(unadj, plies as i32);
             if entry.depth >= depth as i16 {
-                if !ROOT && !PV {
+                if !PV {
                     if node_type == NodeType::Exact
                         || (node_type == NodeType::Beta && forced >= beta)
                         || (node_type == NodeType::Alpha && forced < alpha)
@@ -352,6 +352,16 @@ impl Engine {
                 if best_score + fp_margin <= alpha {
                     move_list.skip_quiets();
                 }
+            }
+            // lmp
+            if !ROOT
+                && !in_check
+                && !Self::gets_mated_score(best_score)
+                && !Self::is_mating_score(best_score)
+                && move_count >= (4 + depth * depth) / (2 - improving as i32)
+                && self.get_board().is_quiet(mov)
+            {
+                move_list.skip_quiets();
             }
 
             move_count += 1;
