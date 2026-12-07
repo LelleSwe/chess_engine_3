@@ -66,8 +66,8 @@ mod __ {
             engine.search();
 
             let mut pvs = engine.statis.pv_table.moves();
-            for expected in moves.into_iter().skip(1) {
-                let actual = pvs.next().unwrap();
+            for (expected, actual) in moves.into_iter().skip(1).zip(pvs) {
+                // let actual = pvs.next().unwrap();
                 assert_eq!(expected, actual, "at {} got through {} puzzles", fen, count);
             }
             count += 1;

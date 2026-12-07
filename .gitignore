@@ -16,3 +16,5 @@ src/tests/lichess_puzzles.txt
 /chungus*
 /datagen*
 huh.bullet
+*.bin
+*.vf

@@ -145,6 +145,7 @@ impl Engine {
             CHECKMATE
         } else {
             eval(self.get_movegen().unwrap(), self.get_board())
+            // self.neval()
         };
         if best_score >= beta {
             return Ok(best_score);
@@ -295,6 +296,7 @@ impl Engine {
         }
 
         let static_eval = eval(self.get_movegen().unwrap(), self.get_board());
+        // let static_eval = self.neval();
         self.search.imp[plies] = static_eval;
         let improving = if plies >= 2 {
             static_eval - self.search.imp[plies - 2] > 0

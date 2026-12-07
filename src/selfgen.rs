@@ -26,6 +26,7 @@ pub struct Game {
     movescores: Vec<(Move, i16)>,
     outcome: u8,
     pub uho_idx: usize,
+    score: i16,
 }
 
 impl Game {
@@ -35,21 +36,27 @@ impl Game {
             movescores: Vec::new(),
             outcome: 0,
             uho_idx: idx,
+            score: 0,
         }
     }
 
-    pub fn add_ms(&mut self, mov: Move, score: i16, player: Player) {
+    pub fn set_score(&mut self, score: i16) {
+        self.score = score
+    }
+
+    pub fn add_ms(&mut self, mov: Move, score: i16) {
         if mov == Move::null() {
             panic!("tried to add a null move!");
         }
-        self.movescores.push((
-            mov,
-            if player == Player::White {
-                score
-            } else {
-                -score
-            },
-        ))
+
+        let mut sign = if self.init.player == Player::White {
+            1
+        } else {
+            -1
+        };
+        sign *= 1 - 2 * (self.movescores.len() % 2) as i16;
+
+        self.movescores.push((mov, sign * score))
     }
 
     /// 0 black, 1 draw, 2 white
@@ -117,8 +124,8 @@ impl Game {
         // full move, I don't support this so yeah 0
         buf.extend([0 as u8; 2]);
 
-        // initial score. I don't track this, so yeah 0
-        buf.extend([0 as u8; 2]);
+        // initial score
+        buf.extend(self.score.to_le_bytes());
 
         // winner. 0 black, 1 draw, 2 white
         buf.push(self.outcome);
@@ -346,7 +353,7 @@ impl SelfGen {
                     continue 'aaaaa;
                 }
 
-                game.add_ms(mov, score, engine.get_board().player);
+                game.add_ms(mov, score);
                 engine.make_move(mov);
                 // engine.make_random();
             }
@@ -399,7 +406,7 @@ impl SelfGen {
                 }
                 let to_pc = engine.get_board().get_piece(Bitboard::from(mov.to_sq()));
                 assert_ne!(to_pc, Piece::King);
-                game.add_ms(mov, score, engine.get_board().player);
+                game.add_ms(mov, score);
                 match catch_unwind(AssertUnwindSafe(|| engine.make_move(mov))) {
                     Ok(_) => (),
                     Err(_) => {

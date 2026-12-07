@@ -52,6 +52,7 @@ pub fn uci() {
                 let _ = match arg {
                     "board" => {
                         println!("{}", engine.get_board());
+                        println!("Player: {:?}", engine.get_board().player);
                         println!("White castle: {}", engine.get_board().white_castle);
                         println!("Black castle: {}", engine.get_board().black_castle);
                         println!("En passant square: \n{}", engine.get_board().enp_square);
@@ -190,7 +191,7 @@ pub fn uci() {
                 engine.ensure_movegen();
                 println!(
                     "{}",
-                    eval(engine.get_movegen().unwrap(), engine.get_board())
+                    eval(engine.get_movegen().unwrap(), engine.get_board()) // engine.nnue.eval(engine.get_board())
                 )
             }
 
@@ -248,9 +249,10 @@ pub fn uci() {
                 }
 
                 let mut game = Game::new(engine.init_board.clone(), 0);
+                game.set_score(engine.nnue.eval(&engine.init_board) as i16);
                 let mut board = engine.init_board.clone();
                 for &mov in &engine.moves {
-                    game.add_ms(mov, 0, board.player);
+                    game.add_ms(mov, 132);
                     board.make_move(mov);
                 }
                 let mut v = Vec::new();
@@ -261,7 +263,7 @@ pub fn uci() {
                     .create(true)
                     .open(out)
                     .unwrap();
-                writer.write_all(v.as_ref()).unwrap();
+                dbg!(&v);
                 writer.write_all(v.as_ref()).unwrap();
             }
 

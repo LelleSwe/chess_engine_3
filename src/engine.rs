@@ -7,6 +7,7 @@ use crate::{
     move_ordering::{HHData, KillerData},
     movegen::MoveGen,
     moves::{DefaultMoveList, Move, MoveList},
+    nnue::{CONST_NNUE, Column, NNUE, NNUE_PATH},
     search::SearchData,
     timestat::TimeStat,
     transtable::{TTEntry, TranspositionTable},
@@ -26,10 +27,17 @@ pub struct Engine {
     pub movescores: ArrayVec<(Move, i16), 256>,
     pub init_board: Board,
     pub suppress_print: bool,
+
+    pub nnue: &'static NNUE,
+    accums: (Column, Column),
 }
 
 impl Engine {
     pub fn new() -> Self {
+        #[cfg(not(feature = "embed_nnue"))]
+        let nnue = NNUE::new_mmap(NNUE_PATH).unwrap();
+        #[cfg(feature = "embed_nnue")]
+        let nnue = &CONST_NNUE;
         Engine {
             boards: vec![Board::default()],
             moves: Vec::new(),
@@ -48,6 +56,9 @@ impl Engine {
             movescores: ArrayVec::new(),
             init_board: Board::default(),
             suppress_print: false,
+
+            nnue: nnue,
+            accums: (Column::new(&nnue), Column::new(&nnue)),
         }
     }
 
@@ -239,5 +250,9 @@ impl Engine {
     pub fn push_ms(&mut self, mov: Move, score: i32) {
         assert!(i16::MIN as i32 <= score && i16::MAX as i32 >= score);
         self.movescores.push((mov, score as i16));
+    }
+
+    pub fn neval(&self) -> i32 {
+        self.nnue.eval(self.get_board())
     }
 }

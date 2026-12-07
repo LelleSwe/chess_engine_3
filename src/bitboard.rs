@@ -52,6 +52,10 @@ impl Bitboard {
         hi |= hi << 32;
         Self(hi | lo)
     }
+
+    pub const fn swap_bytes(&self) -> Self {
+        Self(self.0.swap_bytes())
+    }
 }
 
 const impl BitAnd for Bitboard {

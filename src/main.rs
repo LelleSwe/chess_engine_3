@@ -19,6 +19,7 @@ pub mod eval;
 pub mod move_ordering;
 pub mod movegen;
 pub mod moves;
+pub mod nnue;
 pub mod search;
 pub mod timestat;
 pub mod transtable;
