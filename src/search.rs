@@ -10,11 +10,11 @@ use crate::{
     eval::eval,
     move_ordering::{HHData, KillerData, MultiList},
     movegen::MoveGen,
-    moves::Move,
+    moves::{DefaultMoveList, Move, MoveList},
     transtable::{NodeType, TranspositionTable},
 };
 
-pub const CHECKMATE: i32 = -100_000;
+pub const CHECKMATE: i32 = -32_000;
 
 pub struct SearchData {
     pub hh: HHData,
@@ -24,11 +24,19 @@ pub struct SearchData {
 
 impl Engine {
     pub fn search(&mut self) -> Move {
+        self.movescores.clear();
         self.search.hh.decay();
         self.ensure_movegen();
         {
             let board = self.boards.get(self.ply_count).unwrap();
             self.statis.calc_deadlines(board.player);
+
+            // weird stuff happening
+            let mut wth = DefaultMoveList::new();
+            self.get_movegen().unwrap().generate_moves(board, &mut wth);
+            if wth.len() == 0 && !MoveGen::in_check(board) {
+                return Move::null();
+            };
         }
 
         let mut depth = self.statis.search_depth.unwrap_or(1) as i32;
@@ -49,6 +57,7 @@ impl Engine {
                     let (s, _) = e.get_scoretype();
                     Self::is_mating_score(s) || Self::gets_mated_score(s)
                 }) {
+                self.movescores.clear();
                 match self.alpha_beta::<true, true>(CHECKMATE, -CHECKMATE, depth, 0) {
                     Ok(s) => s,
                     Err(()) => break 'do_search,
@@ -64,6 +73,7 @@ impl Engine {
                 let mut lo = (base - diff).max(CHECKMATE);
                 let mut hi = (base + diff).min(-CHECKMATE);
                 loop {
+                    self.movescores.clear();
                     let score = match self.alpha_beta::<true, true>(lo, hi, depth, 0) {
                         Ok(s) => s,
                         Err(()) => break 'do_search,
@@ -99,7 +109,9 @@ impl Engine {
                 depth += 1;
                 best_move = curr_best_move;
                 self.statis.set_best_score(score);
-                self.statis.print_status(self.tt.filled_size());
+                if !self.suppress_print {
+                    self.statis.print_status(self.tt.filled_size());
+                }
             }
 
             // if we already found mate then no need to continue
@@ -413,6 +425,12 @@ impl Engine {
                 )?);
             }
             self.undo_move();
+
+            // for selfgen random picking
+            if ROOT {
+                assert_eq!(score, score as i16 as i32);
+                self.movescores.push((mov, score as i16));
+            }
 
             // spicy idea found in davber engine. If root, then first move is tt. tt will
             // likely be real PV, so it failing low will very likely be bc

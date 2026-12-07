@@ -1,3 +1,5 @@
+use core::cmp::PartialEq;
+use core::fmt::{Display, Write};
 use core::iter::{self, Iterator};
 use core::ops::{FnMut, Index, IndexMut};
 use std::cmp::Ordering;
@@ -130,6 +132,12 @@ impl<T: Ord, const N: usize> ArrayVec<T, N> {
     }
 }
 
+impl<T: PartialEq, const N: usize> ArrayVec<T, N> {
+    pub fn contains(&self, elem: &T) -> bool {
+        self.iter().any(|e| e == elem)
+    }
+}
+
 impl<T: PartialEq, const N: usize> PartialEq for ArrayVec<T, N> {
     fn eq(&self, other: &Self) -> bool {
         if self.size != other.size {
@@ -217,5 +225,41 @@ impl<T, const N: usize> Index<usize> for ArrayVec<T, N> {
 impl<T, const N: usize> IndexMut<usize> for ArrayVec<T, N> {
     fn index_mut(&mut self, index: usize) -> &mut Self::Output {
         self.get_borrow_mut(index)
+    }
+}
+
+// impl<T: Display, const N: usize> Display for ArrayVec<T, N> {
+//     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+//         for i in 0..self.size() {
+//             if i == self.size() - 1 {
+//                 self[i].fmt(f)?;
+//             } else {
+//                 self[i].fmt(f)?;
+//                 f.write_str(", ")?;
+//             }
+//         }
+//         Ok(())
+//     }
+// }
+
+// well and truly impressive thinking going on here
+impl<T: Display, K: Display, const N: usize> Display for ArrayVec<(T, K), N> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        for i in 0..self.size() {
+            if i == self.size() - 1 {
+                f.write_char('(')?;
+                Display::fmt(&self[i].0, f)?;
+                f.write_str(", ")?;
+                Display::fmt(&self[i].1, f)?;
+                f.write_char(')')?;
+            } else {
+                f.write_char('(')?;
+                Display::fmt(&self[i].0, f)?;
+                f.write_str(", ")?;
+                Display::fmt(&self[i].1, f)?;
+                f.write_str(") ")?;
+            }
+        }
+        Ok(())
     }
 }

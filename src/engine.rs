@@ -2,6 +2,7 @@ use core::mem::size_of;
 use std::collections::HashMap;
 
 use crate::{
+    arrayvec::ArrayVec,
     board::Board,
     move_ordering::{HHData, KillerData},
     movegen::MoveGen,
@@ -21,6 +22,10 @@ pub struct Engine {
     pub search: SearchData,
     pub tt: TranspositionTable,
     pub repeat: HashMap<Zobrist, u32, IdHash>,
+    // selfgen shit
+    pub movescores: ArrayVec<(Move, i16), 256>,
+    pub init_board: Board,
+    pub suppress_print: bool,
 }
 
 impl Engine {
@@ -39,6 +44,10 @@ impl Engine {
             // tt size is default set in uci, as well as spinner setoption Hash
             tt: TranspositionTable::new(1 << 16),
             repeat: HashMap::with_hasher(IdHash::new()),
+
+            movescores: ArrayVec::new(),
+            init_board: Board::default(),
+            suppress_print: false,
         }
     }
 
@@ -53,8 +62,10 @@ impl Engine {
     pub fn set_board(&mut self, board: Board) {
         self.clear();
         self.repeat.insert(board.hash, 1);
-        self.boards.push(board);
+        self.boards.push(board.clone());
         self.movegens.push(None);
+
+        self.init_board = board;
     }
 
     pub fn make_move(&mut self, mov: Move) {
@@ -223,5 +234,10 @@ impl Engine {
         let range = RangeInclusive::from(0..=(list.len() - 1));
         let idx = random(range);
         list.get(idx)
+    }
+
+    pub fn push_ms(&mut self, mov: Move, score: i32) {
+        assert!(i16::MIN as i32 <= score && i16::MAX as i32 >= score);
+        self.movescores.push((mov, score as i16));
     }
 }

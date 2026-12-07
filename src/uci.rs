@@ -1,13 +1,21 @@
 use std::{
+    fs::{File, OpenOptions},
     io::{Write, stdin, stdout},
     time::Instant,
 };
 
-use crate::{bitboard::Bitboard, board::*, engine::Engine, eval::eval, moves::Move};
+use crate::{
+    bitboard::Bitboard,
+    board::*,
+    engine::Engine,
+    eval::eval,
+    moves::Move,
+    selfgen::{self, Game, SelfGen},
+};
 
 pub fn uci() {
     let mut tt_size = 16;
-    let mut engine: Engine = Engine::new();
+    let mut engine: Box<Engine> = Box::new(Engine::new());
     engine.set_tt_size(tt_size);
     let mut best_move = Move::null();
 
@@ -103,6 +111,7 @@ pub fn uci() {
                         "moves" => {
                             while let Some(movestr) = parts.next() {
                                 let mov = Move::from(movestr);
+                                // eprintln!("{}", mov);
                                 engine.make_move(mov);
                             }
                         }
@@ -191,6 +200,69 @@ pub fn uci() {
 
             "playrandom" => {
                 engine.make_random();
+            }
+
+            "datagen" => {
+                let mut softnodes = "";
+                let mut hardnodes = "";
+                let mut games = "";
+                let mut out = "";
+                let mut book = "";
+                let mut seeds = Vec::new();
+                let mut engines = "";
+                let mut target = "";
+                while let Some(arg) = parts.next() {
+                    let _ = match arg {
+                        "games" => games = parts.next().unwrap(),
+                        "softnodes" => softnodes = parts.next().unwrap(),
+                        "hardnodes" => hardnodes = parts.next().unwrap(),
+                        "out" => out = parts.next().unwrap(),
+                        "book" => book = parts.next().unwrap(),
+                        "seeds" => {
+                            for _ in 0..usize::from_str_radix(engines, 10).unwrap() {
+                                let seed = parts.next().unwrap();
+                                seeds.push(seed)
+                            }
+                        }
+                        "engines" => engines = parts.next().unwrap(),
+                        "positions" => target = parts.next().unwrap(),
+                        _ => (),
+                    };
+                }
+
+                let mut datagen = match SelfGen::new(out, book, seeds) {
+                    Ok(s) => s,
+                    Err(s) => panic!("{:?}", s),
+                };
+                datagen.run(target, softnodes, hardnodes);
+                break;
+            }
+
+            "viriformat" => {
+                let mut out = "";
+                while let Some(arg) = parts.next() {
+                    let _ = match arg {
+                        "out" => out = parts.next().unwrap(),
+                        _ => (),
+                    };
+                }
+
+                let mut game = Game::new(engine.init_board.clone(), 0);
+                let mut board = engine.init_board.clone();
+                for &mov in &engine.moves {
+                    game.add_ms(mov, 0, board.player);
+                    board.make_move(mov);
+                }
+                let mut v = Vec::new();
+                game.format(&mut v);
+                let mut writer = OpenOptions::new()
+                    .append(false)
+                    .write(true)
+                    .create(true)
+                    .open(out)
+                    .unwrap();
+                writer.write_all(v.as_ref()).unwrap();
+                writer.write_all(v.as_ref()).unwrap();
             }
 
             _ => (),

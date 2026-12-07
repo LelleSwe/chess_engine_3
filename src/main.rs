@@ -24,6 +24,8 @@ pub mod timestat;
 pub mod transtable;
 pub mod uci;
 pub mod zobrist;
+// selfgen shit
+pub mod selfgen;
 
 pub mod benches;
 pub mod tests;

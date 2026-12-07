@@ -1,5 +1,5 @@
 use core::{
-    fmt::{Debug, Display},
+    fmt::{Debug, Display, Write},
     iter::Iterator,
 };
 
@@ -152,6 +152,10 @@ impl DefaultMoveList {
         Self {
             arr: ArrayVec::new(),
         }
+    }
+
+    pub fn contains(&self, mov: Move) -> bool {
+        self.iter().any(|&e| e == mov)
     }
 }
 

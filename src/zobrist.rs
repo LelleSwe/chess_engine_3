@@ -17,7 +17,7 @@ const fn rotl(x: u64, k: isize) -> u64 {
     (x << k) | (x >> (64 - k))
 }
 
-const fn next(s: &mut [u64; 2]) -> u64 {
+pub const fn next(s: &mut [u64; 2]) -> u64 {
     let s0 = s[0];
     let mut s1 = s[1];
     let res = s0.wrapping_add(s1);
