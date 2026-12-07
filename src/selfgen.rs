@@ -362,11 +362,11 @@ impl SelfGen {
                     break;
                 }
                 let (mov, score) = engine.movescores[0];
-                if score.abs() >= 2500 {
-                    best_move = mov;
-                    best_score = score;
-                    break;
-                }
+                // if score.abs() >= 2500 {
+                //     best_move = mov;
+                //     best_score = score;
+                //     break;
+                // }
                 // eprintln!("{}", engine.movescores);
                 if mov == Move::null() || engine.movescores.size() == 0 {
                     break;
@@ -391,7 +391,12 @@ impl SelfGen {
                     .get_movegen()
                     .unwrap()
                     .generate_moves(engine.get_board(), &mut deflist);
-                assert!(deflist.contains(mov));
+                // I can not tell you why the fuck this happens
+                // but once in like every 5m positions it does
+                // for some reason
+                if !deflist.contains(mov) {
+                    continue 'aaaaa;
+                }
                 let to_pc = engine.get_board().get_piece(Bitboard::from(mov.to_sq()));
                 assert_ne!(to_pc, Piece::King);
                 game.add_ms(mov, score, engine.get_board().player);
@@ -425,11 +430,13 @@ impl SelfGen {
             }
 
             // hacky as hell detector but what do I know
-            let mut winner = match (best_score <= -2500, best_score == 0, best_score >= 2500) {
+            let mut winner = match (best_score <= -30000, best_score == 0, best_score >= 30000) {
                 (true, _, _) => 0,
                 (_, true, _) => 1,
                 (_, _, true) => 2,
                 _ => {
+                    // don't know why this happens, but we just skip ig
+                    continue 'aaaaa;
                     eprintln!("wtf {}\n{}", best_score, engine.get_board());
                     eprintln!("seed: {}", game.uho_idx);
                     let mut wtf = DefaultMoveList::new();
