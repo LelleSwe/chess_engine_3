@@ -1,6 +1,7 @@
 use core::{
     fmt::{Debug, Display, Write},
     iter::Iterator,
+    ops::Index,
 };
 
 use crate::{
@@ -177,13 +178,13 @@ impl<'a> Iterator for DefaultMoveListIter<'a> {
     }
 }
 
-// impl Index<usize> for DefaultMoveList {
-//     type Output = Move;
-//
-//     fn index(&self, idx: usize) -> &Move {
-//         &self.get(idx)
-//     }
-// }
+impl Index<usize> for DefaultMoveList {
+    type Output = Move;
+
+    fn index(&self, idx: usize) -> &Move {
+        &self.arr[idx]
+    }
+}
 
 impl Display for DefaultMoveList {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

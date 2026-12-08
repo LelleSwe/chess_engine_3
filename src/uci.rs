@@ -190,9 +190,10 @@ pub fn uci() {
             "eval" => {
                 engine.ensure_movegen();
                 println!(
-                    "{}",
-                    eval(engine.get_movegen().unwrap(), engine.get_board()) // engine.nnue.eval(engine.get_board())
-                )
+                    "hce  {}",
+                    eval(engine.get_movegen().unwrap(), engine.get_board())
+                );
+                println!("nnue {}", engine.nnue.eval(engine.get_board()));
             }
 
             "makebest" => {
@@ -206,36 +207,49 @@ pub fn uci() {
             "datagen" => {
                 let mut softnodes = "";
                 let mut hardnodes = "";
-                let mut games = "";
+                let mut games = 0;
                 let mut out = "";
                 let mut book = "";
-                let mut seeds = Vec::new();
-                let mut engines = "";
-                let mut target = "";
+                let mut seed = 1;
+                let mut seed_store = None;
+                let mut threads = 1;
+                let mut positions = 0;
+                let mut adj_draw = None;
+                let mut adj_win = None;
                 while let Some(arg) = parts.next() {
                     let _ = match arg {
-                        "games" => games = parts.next().unwrap(),
+                        "games" => games = parts.next().unwrap().trim().parse().unwrap(),
                         "softnodes" => softnodes = parts.next().unwrap(),
                         "hardnodes" => hardnodes = parts.next().unwrap(),
                         "out" => out = parts.next().unwrap(),
                         "book" => book = parts.next().unwrap(),
-                        "seeds" => {
-                            for _ in 0..usize::from_str_radix(engines, 10).unwrap() {
-                                let seed = parts.next().unwrap();
-                                seeds.push(seed)
-                            }
+                        "seed" => seed = parts.next().unwrap().trim().parse().unwrap(),
+                        "seed_store" => seed_store = Some(parts.next().unwrap()),
+                        "threads" => threads = parts.next().unwrap().trim().parse().unwrap(),
+                        "positions" => positions = parts.next().unwrap().trim().parse().unwrap(),
+                        "adj_draw" => {
+                            let adj_draw_moves_min = parts.next().unwrap().trim().parse().unwrap();
+                            let adj_draw_moves = parts.next().unwrap().trim().parse().unwrap();
+                            let adj_draw_scores = parts.next().unwrap().trim().parse().unwrap();
+                            adj_draw = Some((adj_draw_moves_min, adj_draw_moves, adj_draw_scores));
                         }
-                        "engines" => engines = parts.next().unwrap(),
-                        "positions" => target = parts.next().unwrap(),
+                        "adj_win" => {
+                            let adj_win_moves_min = parts.next().unwrap().trim().parse().unwrap();
+                            let adj_win_moves = parts.next().unwrap().trim().parse().unwrap();
+                            let adj_win_scores = parts.next().unwrap().trim().parse().unwrap();
+                            adj_win = Some((adj_win_moves_min, adj_win_moves, adj_win_scores));
+                        }
+
                         _ => (),
                     };
                 }
 
-                let mut datagen = match SelfGen::new(out, book, seeds) {
-                    Ok(s) => s,
-                    Err(s) => panic!("{:?}", s),
-                };
-                datagen.run(target, softnodes, hardnodes);
+                let mut datagen =
+                    match SelfGen::new(out, book, threads, seed, seed_store, adj_draw, adj_win) {
+                        Ok(s) => s,
+                        Err(s) => panic!("{:?}", s),
+                    };
+                datagen.run(positions, softnodes, hardnodes);
                 break;
             }
 

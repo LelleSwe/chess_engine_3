@@ -1,5 +1,6 @@
 use core::clone::Clone;
 use core::convert::From;
+use core::iter::{self};
 use core::time::Duration;
 use core::{error::Error, iter::Iterator};
 use std::fs::{File, OpenOptions};
@@ -10,8 +11,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, sleep};
 use std::time::Instant;
 
+use crate::eval::eval;
 use crate::movegen::MoveGen;
-use crate::moves::DefaultMoveList;
+use crate::moves::{DefaultMoveList, MoveList};
 use crate::search::CHECKMATE;
 use crate::zobrist::next;
 use crate::{
@@ -197,11 +199,65 @@ impl Game {
         // null delimiter
         buf.extend(&[0; 4]);
     }
+
+    pub fn should_adjudicate(&self, adj_draw: &Option<(i32, i32, i32)>) -> i32 {
+        if let Some((minimum, successive, bound)) = *adj_draw {
+            let mut count = 0;
+            for (_, score) in self.movescores.iter().skip(minimum as usize).rev() {
+                if score.abs() <= bound as i16 {
+                    count += 1;
+                } else {
+                    count = 0;
+                }
+                if count >= successive {
+                    return 1;
+                }
+            }
+        }
+        -1
+    }
+
+    pub fn should_win(&self, adj_win: &Option<(i32, i32, i32)>) -> i32 {
+        if let Some((minimum, successive, bound)) = *adj_win {
+            let mut count = 0;
+            for (_, score) in self.movescores.iter().skip(minimum as usize).rev() {
+                if score.abs() >= bound as i16 {
+                    count += 1;
+                } else {
+                    count = 0;
+                }
+                if count >= successive {
+                    let white = self.init.player == Player::White;
+                    if white && self.movescores.len() % 2 == 0 {
+                        return 2;
+                    } else {
+                        return 0;
+                    }
+                }
+            }
+        }
+        -1
+    }
+
+    pub fn should_draw_win(
+        &self,
+        adj_draw: &Option<(i32, i32, i32)>,
+        adj_win: &Option<(i32, i32, i32)>,
+    ) -> i32 {
+        let mut ret = self.should_adjudicate(adj_draw);
+        if ret == -1 {
+            ret = self.should_win(adj_win);
+        }
+        ret
+    }
 }
 
 pub struct SelfGen {
     pub open_seeds: Vec<u64>,
+    pub threads: usize,
     pub shared: Arc<Mutex<Shared>>,
+    pub adj_draw: Option<(i32, i32, i32)>,
+    pub adj_win: Option<(i32, i32, i32)>,
 }
 
 pub struct Shared {
@@ -212,20 +268,31 @@ pub struct Shared {
     pub out_writer: BufWriter<File>,
 }
 
-// // eh probably good enough. No reuse at least
-// fn next(seed: &mut u64, abn: (u64, u64, u64)) -> u64{
-//     *seed = (abn.0**seed + abn.1) % abn.2;
-//     *seed
-//
-// }
+// eh probably good enough. No reuse at least
+fn next_seed(seed: &mut u64, abn: (u64, u64, u64)) -> u64 {
+    *seed = ((abn.0 as u128 * *seed as u128 + abn.1 as u128) % abn.2 as u128) as u64;
+    *seed
+}
+const ABN: (u64, u64, u64) = (
+    8255976203155957667,
+    8801002080178268113,
+    5545926495828813551,
+);
 
 impl SelfGen {
-    pub fn new(out: &str, opening: &str, seeds: Vec<&str>) -> Result<Self, Box<dyn Error>> {
+    pub fn new(
+        out: &str,
+        opening: &str,
+        threads: usize,
+        mut seed: u64,
+        seed_store: Option<&str>,
+        adj_draw: Option<(i32, i32, i32)>,
+        adj_win: Option<(i32, i32, i32)>,
+    ) -> Result<Self, Box<dyn Error>> {
         let out_file = OpenOptions::new().append(true).create(true).open(out)?;
         let in_file = OpenOptions::new().read(true).open(opening)?;
-        let seed = seeds
-            .iter()
-            .map(|seed| u64::from_str_radix(seed, 10).unwrap())
+        let seeds = iter::repeat_with(|| next_seed(&mut seed, ABN))
+            .take(threads)
             .collect::<Vec<_>>();
         let open_list = BufReader::new(in_file)
             .lines()
@@ -243,8 +310,11 @@ impl SelfGen {
         };
 
         Ok(Self {
-            open_seeds: seed,
+            open_seeds: seeds,
+            threads,
             shared: Arc::new(Mutex::new(shared)),
+            adj_draw,
+            adj_win,
         })
     }
 
@@ -252,8 +322,7 @@ impl SelfGen {
         Board::from_fen(open_list[idx].trim())
     }
 
-    pub fn run(&mut self, target_poss: &str, softnodes: &str, hardnodes: &str) {
-        let target = usize::from_str_radix(target_poss, 10).unwrap();
+    pub fn run(&mut self, target: usize, softnodes: &str, hardnodes: &str) {
         {
             let mut shar = self.shared.lock().unwrap();
             shar.target_poss = target;
@@ -264,12 +333,16 @@ impl SelfGen {
             let shared = Arc::clone(&self.shared);
             let soft = softnodes.to_owned();
             let hard = hardnodes.to_owned();
+            let adjd = self.adj_draw.clone();
+            let adjw = self.adj_win.clone();
 
             let builder = thread::Builder::new().stack_size(32 * 1024 * 1024); // 32 MiB
             let knegare = builder.spawn(move || {
-                let mut engine = Box::new(Engine::new());
-                engine.set_tt_size(16);
-                Self::worker_run(shared, engine, seed, soft, hard);
+                let mut engine1 = Box::new(Engine::new());
+                engine1.set_tt_size(16);
+                let mut engine2 = Box::new(Engine::new());
+                engine2.set_tt_size(16);
+                Self::worker_run(shared, engine1, engine2, seed, soft, hard, adjd, adjw);
             });
             workers.push(knegare);
         }
@@ -296,7 +369,7 @@ impl SelfGen {
             );
 
             eprint!(
-                "\r[{}] seen {} / {} positions, {} games, {} pos/s, {} left                                    ",
+                "\r[{}] seen {} / {} positions, {} games, {} pos/s, {} left",
                 chars.iter().collect::<String>(),
                 shar.seen_positions,
                 shar.target_poss,
@@ -312,14 +385,18 @@ impl SelfGen {
 
     pub fn worker_run(
         shared: Arc<Mutex<Shared>>,
-        mut engine: Box<Engine>,
+        mut engine1: Box<Engine>,
+        mut engine2: Box<Engine>,
         seed: u64,
         softnodes: String,
         hardnodes: String,
+        adj_draw: Option<(i32, i32, i32)>,
+        adj_win: Option<(i32, i32, i32)>,
     ) {
         let mut seed = [seed, 321];
         let mut remain_plies = 1;
-        engine.suppress_print = true;
+        engine1.suppress_print = true;
+        // engine2.suppress_print = true;
 
         'aaaaa: loop {
             let mut seen_games = 0;
@@ -336,132 +413,91 @@ impl SelfGen {
                 board = Self::get_opening(&shar.open_list, uho_idx);
             }
             // eprintln!("{}", board);
-            engine.new_game();
+            engine1.new_game();
+            // engine2.new_game();
             let mut game = Game::new(board.clone(), uho_idx);
-            engine.set_board(board);
 
+            engine1.set_board(board.clone());
+            // engine2.set_board(board);
             // init random
             for _ in 0..8 + next(&mut seed) % 2 {
-                // engine.add_depth("1").unwrap();
-                let _ = engine.search();
-                if engine.movescores.size() == 0 {
-                    continue 'aaaaa;
-                }
-                let idx = next(&mut seed) as usize % engine.movescores.size();
-                let (mov, score) = engine.movescores[idx];
-                if score.abs() > 500 {
+                let mut move_list = DefaultMoveList::new();
+                engine1.ensure_movegen();
+                // engine2.ensure_movegen();
+                engine1
+                    .get_movegen()
+                    .unwrap()
+                    .generate_moves(engine1.get_board(), &mut move_list);
+                // in case of accidental mate
+                if engine1.game_outcome() != -1 {
                     continue 'aaaaa;
                 }
 
-                game.add_ms(mov, score);
-                engine.make_move(mov);
-                // engine.make_random();
+                let idx = next(&mut seed) as usize % move_list.len();
+                let mov = move_list[idx];
+
+                let static_score = eval(engine1.get_movegen().unwrap(), engine1.get_board());
+                if static_score.abs() > 1300 {
+                    continue 'aaaaa;
+                }
+
+                game.add_ms(mov, 0);
+                engine1.make_move(mov);
+                // engine2.make_move(mov);
             }
 
             let mut best_score = 0;
             let mut best_move = Move::null();
-            loop {
-                engine.add_softnodes(&softnodes).unwrap();
-                engine.add_hardnodes(&hardnodes).unwrap();
-                let _ = engine.search();
-                engine.movescores.sort_unstable_by_key(|e| -e.1);
-                if engine.movescores.size() == 0 {
-                    break;
+            let outcome = loop {
+                let outcome = engine1.game_outcome();
+                if outcome != -1 {
+                    break outcome;
                 }
-                let (mov, score) = engine.movescores[0];
-                // if score.abs() >= 2500 {
-                //     best_move = mov;
-                //     best_score = score;
-                //     break;
-                // }
-                // eprintln!("{}", engine.movescores);
-                if mov == Move::null() || engine.movescores.size() == 0 {
-                    break;
+                let outcome = game.should_draw_win(&adj_draw, &adj_win);
+                if outcome != -1 {
+                    break outcome;
                 }
-                best_move = mov;
-                best_score = score;
-                // best_score = engine.movescores.iter().map(|e| e.1).max().unwrap();
-                assert!(engine.movescores.contains(&(best_move, best_score)));
 
+                engine1.add_softnodes(&softnodes).unwrap();
+                engine1.add_hardnodes(&hardnodes).unwrap();
+                let _ = engine1.search();
+
+                // not clear why this happens
+                if engine1.movescores.size() == 0 {
+                    // eprintln!("triggered size fail");
+                    continue 'aaaaa;
+                }
                 remain_plies -= 1;
                 let (mov, score) = if remain_plies == 0 {
-                    engine.movescores.sort_unstable_by_key(|e| -e.1);
-                    let idx = (1 + next(&mut seed) as usize % 4).min(engine.movescores.size() - 1);
-                    remain_plies = 1 + next(&mut seed) % 3;
-                    engine.movescores[idx]
+                    engine1.movescores.sort_unstable_by_key(|e| -e.1);
+                    let idx = (1 + next(&mut seed) as usize % 4).min(engine1.movescores.size() - 1);
+                    remain_plies = 2 + next(&mut seed) % 3;
+                    engine1.movescores[idx]
                 } else {
-                    engine.movescores[0]
+                    engine1.movescores[0]
                 };
-                let mut deflist = DefaultMoveList::new();
-                engine.ensure_movegen();
-                engine
-                    .get_movegen()
-                    .unwrap()
-                    .generate_moves(engine.get_board(), &mut deflist);
-                // I can not tell you why the fuck this happens
-                // but once in like every 5m positions it does
-                // for some reason
-                if !deflist.contains(mov) {
-                    continue 'aaaaa;
-                }
-                let to_pc = engine.get_board().get_piece(Bitboard::from(mov.to_sq()));
-                assert_ne!(to_pc, Piece::King);
-                game.add_ms(mov, score);
-                match catch_unwind(AssertUnwindSafe(|| engine.make_move(mov))) {
-                    Ok(_) => (),
-                    Err(_) => {
-                        if score == CHECKMATE as i16 + 1 {}
+                best_move = mov;
+                best_score = score;
 
-                        let bd = engine.get_board();
-                        eprintln!("{}", bd);
-                        eprintln!("{}", mov);
-                        eprintln!(
-                            "from {} to {}",
-                            bd.get_piece(Bitboard::from(mov.from_sq())),
-                            bd.get_piece(Bitboard::from(mov.to_sq()))
-                        );
-                        panic!("yes?");
-                    }
-                };
-            }
-            if best_move == Move::null() {
-                eprintln!("I love this shit");
-                continue;
-            }
-            if best_score != 0
-                && !MoveGen::in_check(engine.get_board())
-                && engine.movescores.size() == 0
-            {
-                // eprintln!("stalemate best score not 0, {}", best_score);
-                best_score = 0;
-            }
-
-            // hacky as hell detector but what do I know
-            let mut winner = match (best_score <= -30000, best_score == 0, best_score >= 30000) {
-                (true, _, _) => 0,
-                (_, true, _) => 1,
-                (_, _, true) => 2,
-                _ => {
-                    // don't know why this happens, but we just skip ig
-                    continue 'aaaaa;
-                    eprintln!("wtf {}\n{}", best_score, engine.get_board());
-                    eprintln!("seed: {}", game.uho_idx);
-                    let mut wtf = DefaultMoveList::new();
-                    engine.moves.iter().for_each(|&e| wtf.arr.push(e));
-                    eprintln!("moves: {}", wtf);
-                    let mut wtf = DefaultMoveList::new();
-                    engine
+                {
+                    let mut move_list = DefaultMoveList::new();
+                    engine1.ensure_movegen();
+                    // engine2.ensure_movegen();
+                    engine1
                         .get_movegen()
                         .unwrap()
-                        .generate_moves(engine.get_board(), &mut wtf);
-                    eprintln!("legal moves: {}", wtf);
-                    unreachable!()
+                        .generate_moves(engine1.get_board(), &mut move_list);
+                    if !move_list.contains(mov) {
+                        // eprintln!("triggered containment fail");
+                        continue 'aaaaa;
+                    }
                 }
+                game.add_ms(best_move, best_score);
+
+                engine1.make_move(mov);
             };
-            if engine.get_board().player == Player::Black {
-                winner = 2 - winner;
-            }
-            game.set_winner(winner);
+
+            game.set_winner(outcome as u8);
 
             seen_games += 1;
             seen_positions += game.movescores.len();

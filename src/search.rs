@@ -5,6 +5,7 @@ use core::{
 };
 
 use crate::{
+    arrayvec::ArrayVec,
     bitboard::Bitboard,
     engine::Engine,
     eval::eval,
@@ -14,6 +15,7 @@ use crate::{
     transtable::{NodeType, TranspositionTable},
 };
 
+const USE_NNUE: bool = false;
 pub const CHECKMATE: i32 = -32_000;
 
 pub struct SearchData {
@@ -24,7 +26,7 @@ pub struct SearchData {
 
 impl Engine {
     pub fn search(&mut self) -> Move {
-        self.movescores.clear();
+        let mut movescores = ArrayVec::new();
         self.search.hh.decay();
         self.ensure_movegen();
         {
@@ -106,6 +108,11 @@ impl Engine {
             let curr_best_move = self.statis.best_move;
 
             if self.statis.should_search {
+                // keep old until we finish search
+                movescores.clear();
+                self.movescores
+                    .iter()
+                    .for_each(|&elem| movescores.push(elem));
                 depth += 1;
                 best_move = curr_best_move;
                 self.statis.set_best_score(score);
@@ -120,6 +127,7 @@ impl Engine {
             }
         }
 
+        std::mem::swap(&mut movescores, &mut self.movescores);
         #[cfg(not(test))]
         self.statis.clear();
         best_move
@@ -144,8 +152,11 @@ impl Engine {
         let mut best_score = if in_check {
             CHECKMATE
         } else {
-            eval(self.get_movegen().unwrap(), self.get_board())
-            // self.neval()
+            if USE_NNUE {
+                self.neval()
+            } else {
+                eval(self.get_movegen().unwrap(), self.get_board())
+            }
         };
         if best_score >= beta {
             return Ok(best_score);
@@ -295,8 +306,13 @@ impl Engine {
             depth -= 1;
         }
 
-        let static_eval = eval(self.get_movegen().unwrap(), self.get_board());
-        // let static_eval = self.neval();
+        // let static_eval = eval(self.get_movegen().unwrap(), self.get_board());
+        let static_eval = if USE_NNUE {
+            self.neval()
+        } else {
+            eval(self.get_movegen().unwrap(), self.get_board())
+        };
+
         self.search.imp[plies] = static_eval;
         let improving = if plies >= 2 {
             static_eval - self.search.imp[plies - 2] > 0

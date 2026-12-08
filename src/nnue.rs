@@ -7,7 +7,7 @@ use std::io::{self, ErrorKind, Read};
 #[cfg(not(windows))]
 use std::os::fd::AsRawFd;
 
-const LSIZE: usize = 64;
+const LSIZE: usize = 16;
 
 // train shits
 const SCALE: i32 = 400;
@@ -18,7 +18,7 @@ pub const NNUE_PATH: &str = "/home/lelle/Documents/chess/chess_engine_3/nets/bea
 #[cfg(feature = "embed_nnue")]
 pub const CONST_NNUE: NNUE = unsafe {
     transmute(*include_bytes!(
-        "/home/lelle/Documents/chess/chess_engine_3/nets/beans.bin"
+        "/home/lelle/Documents/chess/chess_engine_3/nets/16.bin"
     ))
 };
 
@@ -181,8 +181,10 @@ impl NNUE {
 }
 
 #[derive(Clone, Copy)]
-#[repr(C, align(64))]
-// #[repr(C)]
+// LSIZE 32+ => 64
+//       16 => 32
+// #[repr(C, align(64))]
+#[repr(C)]
 pub struct Column {
     inner: [i16; LSIZE],
 }

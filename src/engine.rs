@@ -3,7 +3,7 @@ use std::collections::HashMap;
 
 use crate::{
     arrayvec::ArrayVec,
-    board::Board,
+    board::{Board, Player},
     move_ordering::{HHData, KillerData},
     movegen::MoveGen,
     moves::{DefaultMoveList, Move, MoveList},
@@ -254,5 +254,31 @@ impl Engine {
 
     pub fn neval(&self) -> i32 {
         self.nnue.eval(self.get_board())
+    }
+
+    // -1 game not over
+    // 0 black win
+    // 1 draw
+    // 2 white win
+    // for use with the viriformat stuff
+    pub fn game_outcome(&mut self) -> i32 {
+        let mut list = DefaultMoveList::new();
+        self.ensure_movegen();
+        let mg = self.get_movegen().unwrap();
+        mg.generate_moves(self.get_board(), &mut list);
+
+        if list.len() != 0 {
+            return -1;
+        }
+
+        if !mg.in_checkp() {
+            return 1;
+        }
+
+        let board = self.get_board();
+        match board.player {
+            Player::White => 2,
+            Player::Black => 0,
+        }
     }
 }
