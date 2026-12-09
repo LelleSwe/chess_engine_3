@@ -1,3 +1,4 @@
+use core::convert::Into;
 use core::fmt::{Display, Write};
 use core::iter::Iterator;
 use core::mem::transmute;
@@ -8,7 +9,7 @@ use std::io::{self, ErrorKind, Read};
 #[cfg(not(windows))]
 use std::os::fd::AsRawFd;
 
-const LSIZE: usize = 16;
+const LSIZE: usize = 64;
 
 // train shits
 const SCALE: i32 = 400;
@@ -17,7 +18,7 @@ const QB: i32 = 64;
 
 pub const NNUE_PATH: &str = ".././nets/128m_16hl.bin";
 #[cfg(feature = "embed_nnue")]
-pub const CONST_NNUE: NNUE = unsafe { transmute(*include_bytes!(".././nets/128m_16hl.bin")) };
+pub const CONST_NNUE: NNUE = unsafe { transmute(*include_bytes!(".././nets/beans.bin")) };
 
 #[repr(C)]
 
@@ -27,10 +28,9 @@ pub struct NNUE {
     pub output_weights: [i16; 2 * LSIZE],
     pub output_bias: i16,
     // alignment stuff, for completion
-    __unused: [u8; PADDING],
+    // __unused: [u8; PADDING],
 }
-const PADDING: usize =
-    (size_of::<[i16; 2 * LSIZE]>() + size_of::<i16>()).wrapping_neg() % (2 * LSIZE);
+const PADDING: usize = (size_of::<[i16; 2 * LSIZE]>() + size_of::<i16>()).wrapping_neg() % (LSIZE);
 const NNUE_SIZE: usize = size_of::<NNUE>();
 
 fn screlu(x: i32) -> i32 {
@@ -104,17 +104,16 @@ impl NNUE {
 
     pub fn compute_in(&self, stm: &[i16; 768], nstm: &[i16; 768]) -> (Column, Column) {
         let mut stmout = Column::new(self);
-
-        for (&val, col) in stm.iter().zip(self.input_weights.iter()) {
-            if val == 1 {
-                stmout.add(col);
+        for (idx, &col) in stm.iter().enumerate() {
+            if col == 1 {
+                stmout.add(self, idx);
             }
         }
 
         let mut nstmout = Column::new(self);
-        for (&val, col) in nstm.iter().zip(self.input_weights.iter()) {
-            if val == 1 {
-                nstmout.add(col);
+        for (idx, &col) in nstm.iter().enumerate() {
+            if col == 1 {
+                nstmout.add(self, idx);
             }
         }
 
@@ -169,13 +168,46 @@ impl NNUE {
         let c = self.compute_out(&b.0, &b.1);
         c
     }
+
+    pub fn accum_update(&self, stm: &mut Column, nstm: &mut Column, old: &Board, new: &Board) {
+        let wbb = [
+            (old.white_pawn, new.white_pawn),
+            (old.white_knight, new.white_knight),
+            (old.white_bishop, new.white_bishop),
+            (old.white_rook, new.white_rook),
+            (old.white_queen, new.white_queen),
+            (old.white_king, new.white_king),
+        ];
+        let bbb = [
+            (old.black_pawn, new.black_pawn),
+            (old.black_knight, new.black_knight),
+            (old.black_bishop, new.black_bishop),
+            (old.black_rook, new.black_rook),
+            (old.black_queen, new.black_queen),
+            (old.black_king, new.black_king),
+        ];
+
+        for (i, &(old, new)) in wbb.iter().chain(bbb.iter()).enumerate() {
+            for diff in old ^ new {
+                let widx = diff.bitscan_lsb() as usize;
+                let bidx = diff.swap_bytes().bitscan_lsb() as usize;
+                if (diff & new).into() {
+                    stm.add(self, 64 * i + widx);
+                    nstm.add(self, 64 * ((6 + i) % 12) + bidx);
+                } else {
+                    stm.sub(self, 64 * i + widx);
+                    nstm.sub(self, 64 * ((6 + i) % 12) + bidx);
+                }
+            }
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
 // LSIZE 32+ => 64
 //       16 => 32
-// #[repr(C, align(64))]
-#[repr(C, align(32))]
+#[repr(C, align(64))]
+// #[repr(C, align(32))]
 // #[repr(C)]
 pub struct Column {
     inner: [i16; LSIZE],
@@ -186,17 +218,17 @@ impl Column {
         nnue.input_bias
     }
 
-    pub fn add(&mut self, other: &Column) {
+    pub fn add(&mut self, nnue: &NNUE, idx: usize) {
         self.inner
             .iter_mut()
-            .zip(other.inner.iter())
+            .zip(nnue.input_weights[idx].inner.iter())
             .for_each(|(a, b)| *a += *b)
     }
 
-    pub fn sub(&mut self, other: &Column) {
+    pub fn sub(&mut self, nnue: &NNUE, idx: usize) {
         self.inner
             .iter_mut()
-            .zip(other.inner.iter())
+            .zip(nnue.input_weights[idx].inner.iter())
             .for_each(|(a, b)| *a -= *b)
     }
 }

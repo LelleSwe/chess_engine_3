@@ -56,6 +56,10 @@ impl Bitboard {
     pub const fn swap_bytes(&self) -> Self {
         Self(self.0.swap_bytes())
     }
+
+    pub const fn to_sq(&self) -> Square {
+        Square::from(self.bitscan_lsb() as u8)
+    }
 }
 
 const impl BitAnd for Bitboard {
@@ -222,6 +226,13 @@ impl Iterator for BitboardIter {
         let new = old & (old - 1);
         self.0 = new;
         Some(Bitboard(old ^ new))
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        (
+            self.0.count_ones() as usize,
+            Some(self.0.count_ones() as usize),
+        )
     }
 }
 

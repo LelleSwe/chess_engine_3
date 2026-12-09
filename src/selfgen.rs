@@ -1,12 +1,14 @@
 use core::clone::Clone;
 use core::convert::From;
 use core::iter::{self};
+use core::random::Rng;
 use core::time::Duration;
 use core::{error::Error, iter::Iterator};
 use std::fs::{File, OpenOptions};
 use std::io::{BufRead, BufReader, BufWriter, Write};
 use std::panic::AssertUnwindSafe;
 use std::panic::catch_unwind;
+use std::random::random;
 use std::sync::{Arc, Mutex};
 use std::thread::{self, sleep};
 use std::time::Instant;
@@ -23,6 +25,7 @@ use crate::{
     moves::Move,
 };
 
+#[derive(PartialEq, Eq, Debug)]
 pub struct Game {
     init: Board,
     movescores: Vec<(Move, i16)>,
@@ -124,7 +127,9 @@ impl Game {
         buf.push(self.init.move50 as u8);
 
         // full move, I don't support this so yeah 0
-        buf.extend([0 as u8; 2]);
+        // actually 1, because that's more common for initial full move
+        // also (1, 0) instead of (0, 1) because little endian
+        buf.extend([1, 0]);
 
         // initial score
         buf.extend(self.score.to_le_bytes());
@@ -207,6 +212,139 @@ impl Game {
         Ok(())
     }
 
+    pub fn from_bytes(stream: &[u8]) -> Result<(Self, usize), Box<dyn Error>> {
+        use Piece::*;
+        use Player::*;
+        use Square::*;
+        let mut stream = stream;
+        let mut idx = 0;
+        macro_rules! get {
+            ($n: literal) => {{
+                let (ret, new_stream) =
+                    stream.split_first_chunk::<$n>().ok_or("stream too short")?;
+                stream = new_stream;
+                idx += $n;
+                *ret
+            }};
+        }
+        macro_rules! require {
+            ($cond:expr) => {
+                if $cond { Ok(()) } else { let err: Box<dyn Error> =  stringify!(file!():(line!()) condition failed).to_owned().into();Err(err) }
+            };
+        }
+        let mut board = Board::get_empty();
+
+        let tot_bb = u64::from_le_bytes(get!(8));
+        require!(tot_bb.count_ones() <= 32)?;
+        let mut tot_bb = Bitboard(tot_bb).into_iter();
+        for _ in 0..16 {
+            let pc1pc2 = u8::from_le_bytes(get!(1));
+            let pc1 = pc1pc2 & 0b1111;
+            let pc2 = pc1pc2 >> 4;
+            let pcs = [pc1, pc2];
+            for (&pc, bb) in pcs.iter().zip(tot_bb.by_ref()) {
+                let mut pc = pc;
+
+                let stm = if pc >> 3 == 1 { Black } else { White };
+                pc &= 0b111;
+                require!(pc != 0b111)?;
+                let sq = bb.to_sq();
+                let pt = Piece::from(if pc == 6 {
+                    if sq == A1 {
+                        board.white_castle.add_long();
+                    }
+                    if sq == H1 {
+                        board.white_castle.add_short();
+                    }
+                    if sq == A8 {
+                        board.black_castle.add_long();
+                    }
+                    if sq == H8 {
+                        board.black_castle.add_short();
+                    }
+
+                    pc - 2
+                } else {
+                    pc + 1
+                });
+                board.flip_piece(stm, pt, bb);
+            }
+        }
+
+        let stmps = u8::from_le_bytes(get!(1));
+        let stm = if stmps >> 7 == 1 { Black } else { White };
+        board.player = stm;
+        let ps = stmps & 0b1111111;
+        require!(ps <= 64)?;
+        if ps != 64 {
+            let bb = Square::from(ps).to_bb();
+            board.enp_square = bb;
+            board.hash.flip_enp(bb);
+        }
+
+        let hm = u8::from_le_bytes(get!(1));
+        board.move50 = hm as usize;
+
+        let _fm = u16::from_le_bytes(get!(2));
+
+        let score = i16::from_le_bytes(get!(2));
+
+        let win = u8::from_le_bytes(get!(1));
+        require!(win < 3)?;
+
+        let _unused = u8::from_le_bytes(get!(1));
+
+        board.regen_hash();
+        let mut game = Game::new(board, 0);
+        game.set_score(score);
+        game.set_winner(win);
+
+        let mut board = game.init.clone();
+        let mut neg = 1 - 2 * (board.player == Black) as i16;
+
+        loop {
+            let mov = u16::from_le_bytes(get!(2));
+            let score = neg * i16::from_le_bytes(get!(2));
+            neg *= -1;
+            if mov == 0 && score == 0 {
+                break;
+            }
+
+            let from = Square::from(mov as u8 & 0b111111);
+            let mut to = Square::from((mov >> 6) as u8 & 0b111111);
+            require!(from != to)?;
+            let promotion = {
+                if mov >> 14 == 3 {
+                    let t = (mov >> 12) & 2;
+                    Piece::from(t as u8 + 2)
+                } else {
+                    NoPiece
+                }
+            };
+            let mpc = board.get_piece(from.to_bb());
+            if mpc == King {
+                if from == E1 && to == A1 {
+                    to = C1
+                }
+                if from == E1 && to == H1 {
+                    to = G1
+                }
+                if from == E8 && to == A8 {
+                    to = C8
+                }
+                if from == E8 && to == H8 {
+                    to = G8
+                }
+            }
+            let mov = Move::newp(from, to, promotion);
+            game.add_ms(mov, score);
+            eprintln!("mov {}\nboard\n{}", mov, board);
+            board.make_move(mov);
+        }
+
+        Ok((game, idx))
+    }
+
     pub fn should_adjudicate(&self, adj_draw: &Option<(i32, i32, i32)>) -> i32 {
         if let Some((minimum, successive, bound)) = *adj_draw {
             let mut count = 0;
@@ -259,6 +397,61 @@ impl Game {
     }
 }
 
+// fuck you we doing inline tests now
+#[test]
+pub fn test_loop() {
+    for _ in 0..100 {
+        let mut engine = Engine::new();
+
+        let mut game = Game::new(engine.get_board().clone(), 0);
+        game.set_score(engine.neval() as i16);
+        for _ in 0..8 {
+            if engine.game_outcome() != -1 {
+                break;
+            }
+            let mov = engine.get_random();
+            eprintln!("what {}", mov);
+            engine.make_move(mov);
+            let score = engine.neval() as i16;
+            game.add_ms(mov, score);
+        }
+
+        let mut buf = Vec::new();
+        game.format(&mut buf).unwrap();
+
+        let recon = Game::from_bytes(buf.as_ref()).unwrap().0;
+        assert_eq!(game, recon);
+    }
+}
+
+#[test]
+pub fn test_simple_format() {
+    use Square::*;
+    let board = Board::default();
+    let moves = [Move::new(A2, A4), Move::new(E7, E5), Move::new(B1, C3)];
+
+    let mut game = Game::new(board, 0);
+    game.set_winner(2);
+    for (i, &mov) in moves.iter().enumerate() {
+        let score = 551 * if i % 2 == 1 { -1 } else { 1 };
+        game.add_ms(mov, score);
+    }
+
+    let mut buf = Vec::new();
+    game.format(&mut buf).unwrap();
+    let out = buf.as_slice().iter().fold(String::new(), |mut acc, e| {
+        use std::fmt::Write;
+        write!(acc, "{:02x}", e).unwrap();
+        acc
+    });
+
+    assert_eq!(
+        &out,
+        "ffff00000000ffff1642256100000000888888889ecaade9400001000000020008062702340927028104270200000000"
+    );
+    eprintln!("{}", out)
+}
+
 pub struct SelfGen {
     pub open_seeds: Vec<u64>,
     pub threads: usize,
@@ -291,7 +484,7 @@ impl SelfGen {
         out: &str,
         opening: &str,
         threads: usize,
-        mut seed: u64,
+        seed: Option<u64>,
         seed_store: Option<&str>,
         adj_draw: Option<(i32, i32, i32)>,
         adj_win: Option<(i32, i32, i32)>,
@@ -302,6 +495,7 @@ impl SelfGen {
             .create(true)
             .open(out)?;
         let in_file = OpenOptions::new().read(true).open(opening)?;
+        let mut seed = seed.unwrap_or(random(..));
         let seeds = iter::repeat_with(|| next_seed(&mut seed, ABN))
             .take(threads)
             .collect::<Vec<_>>();
@@ -482,14 +676,15 @@ impl SelfGen {
                     continue 'aaaaa;
                 }
                 remain_plies -= 1;
-                let (mov, score) = if remain_plies == 0 {
-                    engine1.movescores.sort_unstable_by_key(|e| -e.1);
-                    let idx = (1 + next(&mut seed) as usize % 4).min(engine1.movescores.size() - 1);
-                    remain_plies = 2 + next(&mut seed) % 3;
-                    engine1.movescores[idx]
-                } else {
-                    engine1.movescores[0]
-                };
+                // let (mov, score) = if remain_plies == 0 {
+                //     engine1.movescores.sort_unstable_by_key(|e| -e.1);
+                //     let idx = (1 + next(&mut seed) as usize % 4).min(engine1.movescores.size() - 1);
+                //     remain_plies = 2 + next(&mut seed) % 3;
+                //     engine1.movescores[idx]
+                // } else {
+                //     engine1.movescores[0]
+                // };
+                let (mov, score) = engine1.movescores[0];
                 best_move = mov;
                 best_score = score;
 

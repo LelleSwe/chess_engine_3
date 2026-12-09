@@ -5,11 +5,12 @@ use crate::{
     arrayvec::ArrayVec,
     bitboard::Bitboard,
     board::{Board, Player},
+    eval::eval,
     move_ordering::{HHData, KillerData},
     movegen::MoveGen,
     moves::{DefaultMoveList, Move, MoveList},
-    nnue::{CONST_NNUE, Column, NNUE, NNUE_PATH},
-    search::SearchData,
+    nnue::{CONST_NNUE, Column, NNUE},
+    search::{SearchData, USE_NNUE},
     timestat::TimeStat,
     transtable::{TTEntry, TranspositionTable},
     zobrist::{IdHash, Zobrist},
@@ -39,10 +40,15 @@ impl Engine {
         let nnue = NNUE::new_mmap(NNUE_PATH).unwrap();
         #[cfg(feature = "embed_nnue")]
         let nnue = &CONST_NNUE;
+        let board = Board::default();
+        let (stm, nstm) = NNUE::from_board(&board);
+        let accums = nnue.compute_in(&stm, &nstm);
+        let mg = Some(MoveGen::new(&board));
+        let suppress_print = if cfg!(test) { true } else { false };
         Engine {
-            boards: vec![Board::default()],
+            boards: vec![board],
             moves: Vec::new(),
-            movegens: vec![Some(MoveGen::new(&Board::default()))],
+            movegens: vec![mg],
             ply_count: 0,
             statis: TimeStat::new(),
             search: SearchData {
@@ -56,10 +62,9 @@ impl Engine {
 
             movescores: ArrayVec::new(),
             init_board: Board::default(),
-            suppress_print: false,
-
+            suppress_print: suppress_print,
             nnue: nnue,
-            accums: (Column::new(&nnue), Column::new(&nnue)),
+            accums: accums,
         }
     }
 
@@ -75,6 +80,11 @@ impl Engine {
         self.clear();
         self.repeat.insert(board.hash, 1);
         self.boards.push(board.clone());
+
+        let (stm, nstm) = NNUE::from_board(&board);
+        let accums = self.nnue.compute_in(&stm, &nstm);
+        self.accums = accums;
+
         self.movegens.push(None);
 
         self.init_board = board;
@@ -94,19 +104,39 @@ impl Engine {
             .entry(board.hash)
             .and_modify(|e| *e += 1)
             .or_insert(1);
-        self.boards.push(board);
+
+        if USE_NNUE {
+            self.nnue.accum_update(
+                &mut self.accums.0,
+                &mut self.accums.1,
+                &self.boards[self.boards.len() - 1],
+                &board,
+            );
+        }
         self.movegens.push(None);
         self.ply_count += 1;
         self.statis.increment_nodes();
+        self.boards.push(board);
 
-        if self.repeat.len() > 8192 {
+        if self.repeat.len() > 1000 {
             panic!("game was searched more than 8192 deep!")
         }
     }
 
     pub fn undo_move(&mut self) {
         self.moves.pop();
-        let hash = unsafe { self.boards.pop().unwrap_unchecked().hash };
+        let board = self.boards.pop().unwrap();
+
+        if USE_NNUE {
+            self.nnue.accum_update(
+                &mut self.accums.0,
+                &mut self.accums.1,
+                &board,
+                &self.boards[self.boards.len() - 1],
+            );
+        }
+        // let hash = unsafe { self.boards.pop().unwrap_unchecked().hash };
+        let hash = board.hash;
         self.repeat.get_mut(&hash).map(|e| *e -= 1);
         if self.repeat.get(&hash).is_some_and(|e| *e == 0) {
             self.repeat.remove(&hash);
@@ -254,7 +284,24 @@ impl Engine {
     }
 
     pub fn neval(&self) -> i32 {
-        self.nnue.eval(self.get_board())
+        let (stm, nstm) = self.get_accums();
+        if USE_NNUE {
+            self.nnue.compute_out(stm, nstm)
+        } else {
+            self.nnue.eval(self.get_board())
+        }
+    }
+
+    pub fn eval(&self) -> i32 {
+        eval(self.get_movegen().unwrap(), self.get_board())
+    }
+
+    pub fn get_accums(&self) -> (&Column, &Column) {
+        if self.get_board().player == Player::Black {
+            (&self.accums.1, &self.accums.0)
+        } else {
+            (&self.accums.0, &self.accums.1)
+        }
     }
 
     // -1 game not over

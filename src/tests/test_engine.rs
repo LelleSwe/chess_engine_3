@@ -6,7 +6,7 @@ mod __ {
         board::{Board, Player},
         engine::Engine,
         movegen::MoveGen,
-        moves::Move,
+        moves::{DefaultMoveList, Move},
     };
 
     #[test]
@@ -275,5 +275,46 @@ mod __ {
         let eval_thres = MoveGen::see_threshold(&board, wb_pin, mov, 301);
         assert!(!eval_thres);
         // panic!("{}", eval)
+    }
+
+    #[test]
+    pub fn test_incremental_nnue() {
+        let mut engine = Engine::new();
+        engine.set_tt_size(16);
+
+        let mut move_list = DefaultMoveList::new();
+        engine.ensure_movegen();
+        engine
+            .get_movegen()
+            .unwrap()
+            .generate_moves(engine.get_board(), &mut move_list);
+
+        for &mov in move_list.iter() {
+            engine.make_move(mov);
+            eprintln!("outer loop, mov {}", mov);
+
+            let static_score = engine.nnue.eval(engine.get_board());
+            let increm_score = engine.neval();
+            assert_eq!(static_score, increm_score);
+
+            let mut move_list2 = DefaultMoveList::new();
+            engine.ensure_movegen();
+            engine
+                .get_movegen()
+                .unwrap()
+                .generate_moves(engine.get_board(), &mut move_list2);
+            for &mov2 in move_list2.iter() {
+                engine.make_move(mov2);
+                eprintln!("inner loop, mov {}", mov2);
+
+                let static_score = engine.nnue.eval(engine.get_board());
+                let increm_score = engine.neval();
+                assert_eq!(static_score, increm_score);
+
+                engine.undo_move();
+            }
+
+            engine.undo_move();
+        }
     }
 }

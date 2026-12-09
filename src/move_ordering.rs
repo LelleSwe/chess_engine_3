@@ -67,7 +67,7 @@ impl KillerData {
 const PIECE_VALUES: [i16; 7] = [0, 1, 3, 3, 5, 9, 0];
 
 pub struct HHData {
-    hh_boards: [[[i64; 64]; 64]; 2],
+    hh_boards: [[[i16; 64]; 64]; 2],
 }
 
 impl HHData {
@@ -77,7 +77,7 @@ impl HHData {
         }
     }
 
-    pub fn lookup_hh(&self, mov: Move, player: Player) -> i64 {
+    pub fn lookup_hh(&self, mov: Move, player: Player) -> i16 {
         let from = mov.from_sq() as usize;
         let to = mov.to_sq() as usize;
         let side = match player {
@@ -96,11 +96,11 @@ impl HHData {
             Player::Black => 1,
         };
 
-        const MAX: i64 = 16384;
-        let bonus = bonus as i64;
+        const MAX: i32 = 16384;
         let clamped = bonus.min(MAX).max(-MAX);
-        self.hh_boards[side][from][to] +=
-            clamped - self.hh_boards[side][from][to] * clamped.abs() / MAX;
+        self.hh_boards[side][from][to] = (self.hh_boards[side][from][to] as i32 + clamped
+            - self.hh_boards[side][from][to] as i32 * clamped.abs() / MAX)
+            as i16;
     }
 
     pub fn score(&self, mov: Move, player: Player) -> i64 {

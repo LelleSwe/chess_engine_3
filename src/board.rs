@@ -275,6 +275,10 @@ impl Square {
     pub fn file(&self) -> u8 {
         (*self as u8) % 8
     }
+
+    pub fn to_bb(&self) -> Bitboard {
+        Bitboard::from(*self)
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

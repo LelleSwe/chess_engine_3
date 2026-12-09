@@ -10,6 +10,7 @@ use crate::{
     engine::Engine,
     eval::eval,
     moves::Move,
+    search::USE_NNUE,
     selfgen::{self, Game, SelfGen},
 };
 
@@ -196,7 +197,11 @@ pub fn uci() {
                     "hce  {}",
                     eval(engine.get_movegen().unwrap(), engine.get_board())
                 );
-                println!("nnue {}", engine.nnue.eval(engine.get_board()));
+                if USE_NNUE {
+                    println!("incremental nnue {}", engine.neval());
+                } else {
+                    println!("static nnue {}", engine.nnue.eval(engine.get_board()));
+                }
             }
 
             "makebest" => {
@@ -213,7 +218,7 @@ pub fn uci() {
                 let mut games = 0;
                 let mut out = "";
                 let mut book = "";
-                let mut seed = 1;
+                let mut seed = None;
                 let mut seed_store = None;
                 let mut threads = 1;
                 let mut positions = 0;
@@ -226,7 +231,7 @@ pub fn uci() {
                         "hardnodes" => hardnodes = parts.next().unwrap(),
                         "out" => out = parts.next().unwrap(),
                         "book" => book = parts.next().unwrap(),
-                        "seed" => seed = parts.next().unwrap().trim().parse().unwrap(),
+                        "seed" => seed = Some(parts.next().unwrap().trim().parse().unwrap()),
                         "seed_store" => seed_store = Some(parts.next().unwrap()),
                         "threads" => threads = parts.next().unwrap().trim().parse().unwrap(),
                         "positions" => positions = parts.next().unwrap().trim().parse().unwrap(),
