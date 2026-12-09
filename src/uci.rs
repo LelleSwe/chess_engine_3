@@ -11,7 +11,8 @@ use crate::{
     eval::eval,
     moves::Move,
     search::USE_NNUE,
-    selfgen::{self, Game, SelfGen},
+    selfgen::{self, SelfGen},
+    viriformat::{Game, VFStat},
 };
 
 pub fn uci() {
@@ -287,6 +288,11 @@ pub fn uci() {
                     .unwrap();
                 dbg!(&v);
                 writer.write_all(v.as_ref()).unwrap();
+            }
+            "viristat" => {
+                let file = parts.next().unwrap();
+                let mut stats = VFStat::new(file);
+                stats.count();
             }
 
             _ => (),

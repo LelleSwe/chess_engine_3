@@ -28,6 +28,7 @@ pub mod uci;
 pub mod zobrist;
 // selfgen shit
 pub mod selfgen;
+pub mod viriformat;
 
 pub mod benches;
 pub mod tests;

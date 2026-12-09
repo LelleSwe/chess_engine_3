@@ -9,7 +9,7 @@ use std::io::{self, ErrorKind, Read};
 #[cfg(not(windows))]
 use std::os::fd::AsRawFd;
 
-const LSIZE: usize = 64;
+const LSIZE: usize = 32;
 
 // train shits
 const SCALE: i32 = 400;
@@ -18,7 +18,7 @@ const QB: i32 = 64;
 
 pub const NNUE_PATH: &str = ".././nets/128m_16hl.bin";
 #[cfg(feature = "embed_nnue")]
-pub const CONST_NNUE: NNUE = unsafe { transmute(*include_bytes!(".././nets/beans.bin")) };
+pub const CONST_NNUE: NNUE = unsafe { transmute(*include_bytes!(".././nets/32m_test2_32hl.bin")) };
 
 #[repr(C)]
 

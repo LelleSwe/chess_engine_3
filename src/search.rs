@@ -247,6 +247,10 @@ impl Engine {
         mut depth: i32,
         plies: usize,
     ) -> Result<i32, ()> {
+        // unlikely to be the crash cause, but just in case ig
+        if plies > 1000 {
+            return Ok(alpha);
+        }
         // this fucks with aspiration windows for some reason
         // maybe tt early return or smth?
         if !ROOT && PV {

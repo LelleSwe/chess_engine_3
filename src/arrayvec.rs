@@ -124,6 +124,13 @@ impl<T, const N: usize> ArrayVec<T, N> {
     {
         self.data[..self.size].sort_unstable_by_key(cmp);
     }
+
+    pub fn partition_point<F>(&self, cmp: F) -> usize
+    where
+        F: Fn(&T) -> bool,
+    {
+        self.data.partition_point(cmp)
+    }
 }
 
 impl<T: Ord, const N: usize> ArrayVec<T, N> {
