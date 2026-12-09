@@ -61,6 +61,9 @@ pub fn uci() {
                         let bb = u64::from_str_radix(parts.next().unwrap(), 16).unwrap();
                         println!("{}", Bitboard::from(bb));
                     }
+                    "weights" => {
+                        println!("{}", engine.nnue);
+                    }
                     _ => (),
                 };
             }
@@ -270,7 +273,7 @@ pub fn uci() {
                     board.make_move(mov);
                 }
                 let mut v = Vec::new();
-                game.format(&mut v);
+                game.format(&mut v).unwrap();
                 let mut writer = OpenOptions::new()
                     .append(false)
                     .write(true)

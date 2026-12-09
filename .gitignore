@@ -18,3 +18,4 @@ src/tests/lichess_puzzles.txt
 huh.bullet
 *.bin
 *.vf
+*.tar.gz

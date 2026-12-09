@@ -67,7 +67,7 @@ impl Game {
         self.outcome = win
     }
 
-    pub fn format(&self, buf: &mut Vec<u8>) {
+    pub fn format(&self, buf: &mut Vec<u8>) -> Result<(), ()> {
         use Piece::*;
         use Square::*;
         // init bitboard
@@ -193,11 +193,18 @@ impl Game {
             buf.extend(out.to_le_bytes());
             buf.extend(score.to_le_bytes());
 
-            board.make_move(mov);
+            if catch_unwind(AssertUnwindSafe(|| {
+                board.make_move(mov);
+            }))
+            .is_err()
+            {
+                return Err(());
+            };
         }
 
         // null delimiter
         buf.extend(&[0; 4]);
+        Ok(())
     }
 
     pub fn should_adjudicate(&self, adj_draw: &Option<(i32, i32, i32)>) -> i32 {
@@ -289,7 +296,11 @@ impl SelfGen {
         adj_draw: Option<(i32, i32, i32)>,
         adj_win: Option<(i32, i32, i32)>,
     ) -> Result<Self, Box<dyn Error>> {
-        let out_file = OpenOptions::new().append(true).create(true).open(out)?;
+        let out_file = OpenOptions::new()
+            .append(false)
+            .write(true)
+            .create(true)
+            .open(out)?;
         let in_file = OpenOptions::new().read(true).open(opening)?;
         let seeds = iter::repeat_with(|| next_seed(&mut seed, ABN))
             .take(threads)
@@ -441,8 +452,11 @@ impl SelfGen {
                     continue 'aaaaa;
                 }
 
+                match catch_unwind(AssertUnwindSafe(|| engine1.make_move(mov))) {
+                    Err(_) => continue 'aaaaa,
+                    Ok(_) => (),
+                };
                 game.add_ms(mov, 0);
-                engine1.make_move(mov);
                 // engine2.make_move(mov);
             }
 
@@ -492,9 +506,13 @@ impl SelfGen {
                         continue 'aaaaa;
                     }
                 }
-                game.add_ms(best_move, best_score);
 
-                engine1.make_move(mov);
+                // engine1.make_move(mov);
+                match catch_unwind(AssertUnwindSafe(|| engine1.make_move(mov))) {
+                    Err(_) => continue 'aaaaa,
+                    Ok(_) => (),
+                };
+                game.add_ms(best_move, best_score);
             };
 
             game.set_winner(outcome as u8);
@@ -514,7 +532,10 @@ impl SelfGen {
 impl Shared {
     pub fn write_game(&mut self, game: Game) -> Result<(), Box<dyn Error>> {
         let mut v = Vec::with_capacity(1024);
-        game.format(&mut v);
+        if game.format(&mut v).is_err() {
+            eprintln!("\nformatting game failed... for some reason");
+            return Ok(());
+        }
 
         self.out_writer.write_all(v.as_ref())?;
         Ok(())

@@ -1,3 +1,4 @@
+use core::fmt::{Display, Write};
 use core::iter::Iterator;
 use core::mem::transmute;
 use core::slice;
@@ -14,32 +15,22 @@ const SCALE: i32 = 400;
 const QA: i32 = 255;
 const QB: i32 = 64;
 
-pub const NNUE_PATH: &str = "/home/lelle/Documents/chess/chess_engine_3/nets/beans.bin";
+pub const NNUE_PATH: &str = ".././nets/128m_16hl.bin";
 #[cfg(feature = "embed_nnue")]
-pub const CONST_NNUE: NNUE = unsafe {
-    transmute(*include_bytes!(
-        "/home/lelle/Documents/chess/chess_engine_3/nets/16.bin"
-    ))
-};
+pub const CONST_NNUE: NNUE = unsafe { transmute(*include_bytes!(".././nets/128m_16hl.bin")) };
 
 #[repr(C)]
+
 pub struct NNUE {
     pub input_weights: [Column; 768],
     pub input_bias: Column,
     pub output_weights: [i16; 2 * LSIZE],
     pub output_bias: i16,
-    // alignment stuff
-    __unused: [u8; PAD_OFFSET],
+    // alignment stuff, for completion
+    __unused: [u8; PADDING],
 }
-
-#[cfg(not(feature = "embed_nnue"))]
-const PAD_OFFSET: usize = match LSIZE {
-    32 => 62,
-    64 => 0,
-    _ => 0,
-};
-#[cfg(feature = "embed_nnue")]
-const PAD_OFFSET: usize = 0;
+const PADDING: usize =
+    (size_of::<[i16; 2 * LSIZE]>() + size_of::<i16>()).wrapping_neg() % (2 * LSIZE);
 const NNUE_SIZE: usize = size_of::<NNUE>();
 
 fn screlu(x: i32) -> i32 {
@@ -59,10 +50,10 @@ impl NNUE {
             if okay == -1 {
                 return Err(Box::new(io::Error::new(ErrorKind::Other, "fstat failed")));
             }
-            if stat.st_size as usize + PAD_OFFSET != NNUE_SIZE {
+            if stat.st_size as usize + PADDING != NNUE_SIZE {
                 let sizes = format!(
                     "nnue size invalid, got {} expected {}",
-                    stat.st_size as usize + PAD_OFFSET,
+                    stat.st_size as usize + PADDING,
                     NNUE_SIZE
                 );
                 return Err(Box::new(io::Error::new(ErrorKind::Other, sizes)));
@@ -83,7 +74,7 @@ impl NNUE {
     #[cfg(not(feature = "embed_nnue"))]
     pub fn new(path: &str) -> Result<&'static Self, Box<dyn Error>> {
         let file = fs::read(path)?;
-        let len = file.len() + PAD_OFFSET;
+        let len = file.len() + PADDING;
         let mem = file.leak().as_ptr();
         // eprintln!("len? {} needed? {}", len, NNUE_SIZE);
 
@@ -184,7 +175,8 @@ impl NNUE {
 // LSIZE 32+ => 64
 //       16 => 32
 // #[repr(C, align(64))]
-#[repr(C)]
+#[repr(C, align(32))]
+// #[repr(C)]
 pub struct Column {
     inner: [i16; LSIZE],
 }
@@ -206,6 +198,46 @@ impl Column {
             .iter_mut()
             .zip(other.inner.iter())
             .for_each(|(a, b)| *a -= *b)
+    }
+}
+
+impl Display for Column {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let len = self.inner.len();
+        for (i, c) in self.inner.iter().enumerate() {
+            Display::fmt(c, f)?;
+            if i != len - 1 {
+                f.write_char(' ')?;
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Display for NNUE {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("feature weights:\n")?;
+        for w in &self.input_weights {
+            Display::fmt(w, f)?;
+            f.write_char('\n')?;
+        }
+
+        f.write_str("feature bias:\n")?;
+        Display::fmt(&self.input_bias, f)?;
+        f.write_char('\n')?;
+
+        f.write_str("output weights:\n")?;
+        let len = self.output_weights.len();
+        for (i, c) in self.output_weights.iter().enumerate() {
+            Display::fmt(c, f)?;
+            if i != len - 1 {
+                f.write_char(' ')?;
+            }
+        }
+        f.write_char('\n')?;
+
+        f.write_str("output bias:\n")?;
+        Display::fmt(&self.output_bias, f)
     }
 }
 

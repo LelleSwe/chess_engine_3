@@ -3,6 +3,7 @@ use std::collections::HashMap;
 
 use crate::{
     arrayvec::ArrayVec,
+    bitboard::Bitboard,
     board::{Board, Player},
     move_ordering::{HHData, KillerData},
     movegen::MoveGen,
@@ -266,19 +267,52 @@ impl Engine {
         self.ensure_movegen();
         let mg = self.get_movegen().unwrap();
         mg.generate_moves(self.get_board(), &mut list);
+        let board = self.get_board();
 
-        if list.len() != 0 {
-            return -1;
+        if list.len() == 0 {
+            if !mg.in_checkp() {
+                return 1;
+            }
+            return match board.player {
+                Player::Black => 2,
+                Player::White => 0,
+            };
         }
 
-        if !mg.in_checkp() {
+        // insufficient material
+        let can_mate = |comb: Bitboard, king: Bitboard, knight: Bitboard, bishop: Bitboard| {
+            if king | knight | bishop != comb {
+                return true;
+            }
+            let kcount = knight.popcnt();
+            let bcount = bishop.popcnt();
+            // technically possible with 2 knights,
+            // but only if opponent horrifically blunders
+            // and we assume they don't
+            if kcount <= 2 && bcount == 0 {
+                return false;
+            }
+            if bcount == 1 && kcount == 0 {
+                return false;
+            }
+            true
+        };
+        let white_mate = can_mate(
+            board.white_combined,
+            board.white_king,
+            board.white_knight,
+            board.white_bishop,
+        );
+        let black_mate = can_mate(
+            board.black_combined,
+            board.black_king,
+            board.black_knight,
+            board.black_bishop,
+        );
+        if !white_mate && !black_mate {
             return 1;
         }
 
-        let board = self.get_board();
-        match board.player {
-            Player::White => 2,
-            Player::Black => 0,
-        }
+        return -1;
     }
 }
