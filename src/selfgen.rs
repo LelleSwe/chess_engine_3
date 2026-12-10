@@ -12,6 +12,7 @@ use std::thread::{self, sleep};
 use std::time::Instant;
 
 use crate::eval::eval;
+use crate::movegen::is_legal;
 use crate::moves::{DefaultMoveList, MoveList};
 use crate::viriformat::*;
 use crate::zobrist::next;
@@ -168,6 +169,7 @@ impl SelfGen {
         engine1.suppress_print = true;
         // engine2.suppress_print = true;
 
+        let mut max_loop = 5;
         'aaaaa: loop {
             let mut seen_games = 0;
             let mut seen_positions = 0;
@@ -190,7 +192,7 @@ impl SelfGen {
             engine1.set_board(board.clone());
             // engine2.set_board(board);
             // init random
-            for _ in 0..8 + next(&mut seed) % 2 {
+            for _ in 0..6 + next(&mut seed) % 2 {
                 let mut move_list = DefaultMoveList::new();
                 engine1.ensure_movegen();
                 // engine2.ensure_movegen();
@@ -206,17 +208,19 @@ impl SelfGen {
                 let idx = next(&mut seed) as usize % move_list.len();
                 let mov = move_list[idx];
 
-                let static_score = eval(engine1.get_movegen().unwrap(), engine1.get_board());
-                if static_score.abs() > 1300 {
-                    continue 'aaaaa;
-                }
-
                 match catch_unwind(AssertUnwindSafe(|| engine1.make_move(mov))) {
                     Err(_) => continue 'aaaaa,
                     Ok(_) => (),
                 };
                 game.add_ms(mov, 0);
                 // engine2.make_move(mov);
+            }
+            engine1.add_softnodes(&softnodes).unwrap();
+            engine1.add_hardnodes(&hardnodes).unwrap();
+            let _ = engine1.search();
+            let probcut = engine1.statis.best_score();
+            if probcut.abs() > 2500 {
+                continue 'aaaaa;
             }
 
             let mut best_score;
@@ -236,9 +240,13 @@ impl SelfGen {
                 let _ = engine1.search();
 
                 // not clear why this happens
+                // just gonna try and do a re-search, see what happens
                 if engine1.movescores.size() == 0 {
-                    // eprintln!("triggered size fail");
-                    continue 'aaaaa;
+                    let _ = engine1.search();
+                    if engine1.movescores.size() == 0 {
+                        eprintln!("triggered size fail");
+                        continue 'aaaaa;
+                    }
                 }
                 remain_plies -= 1;
                 // so I read on stockfish discord that a few random moves every now and then is good
@@ -254,20 +262,32 @@ impl SelfGen {
                 // probably fine I think. I'm probably gonna try putting a 15-cp acceptable interval
                 // at some point and seeing how it goes
 
-                // let base = engine1.movescores[0].1;
-                // let (mov, score) = if remain_plies == 0 {
-                //     engine1.movescores.sort_unstable_by_key(|e| -e.1);
-                //     let last = engine1.movescores.partition_point(|e| e.1 + 15 > base);
-                //     let idx = (next(&mut seed) as usize % last).min(engine1.movescores.size() - 1);
-                //     remain_plies = 2 + next(&mut seed) % 3;
-                //     engine1.movescores[idx]
-                // } else {
-                //     engine1.movescores[0]
-                // };
-                let (mov, score) = engine1.movescores[0];
+                let base = engine1.movescores[0].1;
+                let (mov, score) = if remain_plies == 0 {
+                    engine1.movescores.sort_unstable_by_key(|e| -e.1);
+                    let last = engine1
+                        .movescores
+                        .partition_point(|e| e.1 + 15 > base)
+                        .max(1);
+                    let idx = (next(&mut seed) as usize % last).min(engine1.movescores.size() - 1);
+                    remain_plies = 2 + next(&mut seed) % 3;
+                    engine1.movescores[idx]
+                } else {
+                    engine1.movescores[0]
+                };
+                // let (mov, score) = engine1.movescores[0];
                 best_move = mov;
                 best_score = score;
 
+                // maybe tt move illegal or smth? Try a re-search?
+                if !is_legal(engine1.get_movegen().unwrap(), engine1.get_board(), mov) {
+                    max_loop -= 1;
+                    // just in case it's something truly strange so we don't permastall thread
+                    if max_loop == 0 {
+                        continue 'aaaaa;
+                    }
+                    continue;
+                }
                 {
                     let mut move_list = DefaultMoveList::new();
                     engine1.ensure_movegen();
@@ -281,10 +301,11 @@ impl SelfGen {
                         continue 'aaaaa;
                     }
                 }
-
-                // engine1.make_move(mov);
                 match catch_unwind(AssertUnwindSafe(|| engine1.make_move(mov))) {
-                    Err(_) => continue 'aaaaa,
+                    Err(_) => {
+                        eprintln!("{}:{}, yeah.", file!(), line!());
+                        continue 'aaaaa;
+                    }
                     Ok(_) => (),
                 };
                 game.add_ms(best_move, best_score);

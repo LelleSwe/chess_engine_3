@@ -401,6 +401,15 @@ impl Engine {
             {
                 move_list.skip_quiets();
             }
+            // pvs see
+            // I think the move_count condition is unusual, but was measurable speedup
+            // early moves are likely fine since I good-bad capture sort already anyway
+            if depth < 6 && move_count > 3 {
+                let w = -50 * depth;
+                if !MoveGen::see_threshold(self.get_board(), move_list.wb_pin, mov, w) {
+                    continue;
+                }
+            }
 
             move_count += 1;
             self.make_move(mov);

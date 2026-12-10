@@ -1,5 +1,7 @@
 use core::clone::Clone;
+use core::cmp::Ord;
 use core::convert::From;
+use core::fmt::Display;
 use core::iter::from_fn;
 use core::{error::Error, iter::Iterator};
 use std::collections::HashSet;
@@ -119,10 +121,8 @@ impl Game {
         // half move clock
         buf.push(self.init.move50 as u8);
 
-        // full move, I don't support this so yeah 0
-        // actually 1, because that's more common for initial full move
-        // also (1, 0) instead of (0, 1) because little endian
-        buf.extend([1, 0]);
+        // full move, I _do_ support this now
+        buf.extend(self.init.fmove.to_le_bytes());
 
         // initial score
         buf.extend(self.score.to_le_bytes());
@@ -282,7 +282,7 @@ impl Game {
         }
 
         let hm = u8::from_le_bytes(get!(1));
-        board.move50 = hm as usize;
+        board.move50 = hm as u16;
 
         let _fm = u16::from_le_bytes(get!(2));
 
@@ -456,6 +456,9 @@ pub fn test_simple_format() {
     eprintln!("{}", out)
 }
 
+const MAX_SCORE: i32 = 5_000;
+const BUCKET_RANGE: i32 = 200;
+const BUCKETS: usize = ((2 * MAX_SCORE) / BUCKET_RANGE) as usize + 1;
 pub struct VFStat {
     file: Vec<u8>,
     // if we're gonna be looking at hundred+ millions of positions, I would worry about 64bit
@@ -468,6 +471,7 @@ pub struct VFStat {
     draws: u64,
     losses: u64,
     games: u64,
+    score_dist: [usize; BUCKETS],
 }
 
 impl VFStat {
@@ -480,11 +484,12 @@ impl VFStat {
             draws: 0,
             losses: 0,
             games: 0,
+            score_dist: [0; BUCKETS],
         }
     }
 
-    pub fn collect(&mut self, stream: impl Iterator<Item = (u8, bool, Zobrist)>) {
-        for (wdl, newgame, hash) in stream {
+    pub fn collect(&mut self, stream: impl Iterator<Item = (i16, u8, bool, Zobrist)>) {
+        for (score, wdl, newgame, hash) in stream {
             match wdl {
                 0 => self.losses += 1,
                 1 => self.draws += 1,
@@ -500,10 +505,13 @@ impl VFStat {
             if newgame {
                 self.games += 1;
             }
+
+            let score = (score as i32).clamp(-MAX_SCORE, MAX_SCORE) + MAX_SCORE;
+            self.score_dist[(score / BUCKET_RANGE) as usize] += 1;
         }
     }
 
-    pub fn stream(file: &[u8]) -> impl Iterator<Item = (u8, bool, Zobrist)> {
+    pub fn stream(file: &[u8]) -> impl Iterator<Item = (i16, u8, bool, Zobrist)> {
         // let mut streamer: &[u8] = self.file.as_ref();
         let mut streamer = file;
         let init_len = streamer.len();
@@ -539,11 +547,11 @@ impl VFStat {
                 idx = 0;
                 // moves = Some(wtf.unwrap().iter().map(|e| e.0));
                 board = g.init.clone();
-                return Some((g.outcome, true, g.init.hash));
+                return Some((g.score, g.outcome, true, g.init.hash));
             }
 
             if wtf.is_some()
-                && let Some(mov) = wtf.as_ref().unwrap().get(idx).map(|e| e.0)
+                && let Some(&(mov, score)) = wtf.as_ref().unwrap().get(idx)
             {
                 idx += 1;
                 board.make_move(mov);
@@ -553,7 +561,7 @@ impl VFStat {
                     current = None;
                     idx = 0;
                 }
-                return Some((outcome, false, board.hash));
+                return Some((score, outcome, false, board.hash));
             }
             None
         })
@@ -585,5 +593,21 @@ impl VFStat {
             self.losses,
             percent(self.losses, total)
         );
+        println!(
+            "Score distribution (from white), bounded to [{}, {}], compressed into {} range per slot",
+            -MAX_SCORE, MAX_SCORE, BUCKET_RANGE
+        );
+        pretty_print_list(&self.score_dist);
     }
+}
+
+fn pretty_print_list<T: Display>(list: &[T]) {
+    print!("[");
+    for (i, l) in list.iter().enumerate() {
+        print!("{}", l);
+        if i != list.len() - 1 {
+            print!(", ");
+        }
+    }
+    println!("]");
 }

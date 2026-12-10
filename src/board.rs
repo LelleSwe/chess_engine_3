@@ -354,7 +354,8 @@ pub struct Board {
     pub enp_square: Bitboard,
     pub player: Player,
     pub hash: Zobrist,
-    pub move50: usize,
+    pub move50: u16,
+    pub fmove: u16,
 }
 
 impl Board {
@@ -381,6 +382,7 @@ impl Board {
             player: Player::White,
             hash: Zobrist::default(),
             move50: 0,
+            fmove: 1,
         };
 
         board.hash = Zobrist::derive(&board);
@@ -714,7 +716,7 @@ impl Board {
         }
 
         // 50-move clock
-        let halfm = usize::from_str_radix(plies50, 10).unwrap();
+        let halfm = u16::from_str_radix(plies50, 10).unwrap();
         board.move50 = halfm;
 
         // move_count
@@ -923,6 +925,7 @@ impl Default for Board {
             player: Player::White,
             hash: Zobrist::default(),
             move50: 0,
+            fmove: 1,
         };
         ret.hash = Zobrist::derive(&ret);
         ret
