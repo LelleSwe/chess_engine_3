@@ -1,7 +1,5 @@
 use core::clone::Clone;
-use core::convert::From;
 use core::iter::{self};
-use core::random::Rng;
 use core::time::Duration;
 use core::{error::Error, iter::Iterator};
 use std::fs::{File, OpenOptions};
@@ -14,17 +12,10 @@ use std::thread::{self, sleep};
 use std::time::Instant;
 
 use crate::eval::eval;
-use crate::movegen::MoveGen;
 use crate::moves::{DefaultMoveList, MoveList};
-use crate::search::CHECKMATE;
 use crate::viriformat::*;
 use crate::zobrist::next;
-use crate::{
-    bitboard::Bitboard,
-    board::{Board, Piece, Player, Square},
-    engine::Engine,
-    moves::Move,
-};
+use crate::{board::Board, engine::Engine, moves::Move};
 
 pub struct SelfGen {
     pub open_seeds: Vec<u64>,
@@ -43,11 +34,11 @@ pub struct Shared {
 }
 
 // eh probably good enough. No reuse at least
-fn next_seed(seed: &mut u64, abn: (u64, u64, u64)) -> u64 {
-    *seed = ((abn.0 as u128 * *seed as u128 + abn.1 as u128) % abn.2 as u128) as u64;
+fn next_seed(seed: &mut u64, abn: (u128, u128, u128)) -> u64 {
+    *seed = ((abn.0 * *seed as u128 + abn.1) % abn.2) as u64;
     *seed
 }
-const ABN: (u64, u64, u64) = (
+const ABN: (u128, u128, u128) = (
     8255976203155957667,
     8801002080178268113,
     5545926495828813551,
@@ -228,7 +219,7 @@ impl SelfGen {
                 // engine2.make_move(mov);
             }
 
-            let mut best_score = 0;
+            let mut best_score;
             let mut best_move = Move::null();
             let outcome = loop {
                 let outcome = engine1.game_outcome();

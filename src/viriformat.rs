@@ -1,10 +1,9 @@
 use core::clone::Clone;
 use core::convert::From;
-use core::iter::{self, from_fn};
+use core::iter::from_fn;
 use core::{error::Error, iter::Iterator};
 use std::collections::HashSet;
-use std::fs::{self, File, read};
-use std::io::{BufRead, BufReader, Read};
+use std::fs;
 use std::panic::AssertUnwindSafe;
 use std::panic::catch_unwind;
 use std::time::Instant;
@@ -13,9 +12,11 @@ use crate::zobrist::{IdHash, Zobrist};
 use crate::{
     bitboard::Bitboard,
     board::{Board, Piece, Player, Square},
-    engine::Engine,
     moves::Move,
 };
+
+#[cfg(test)]
+use crate::engine::Engine;
 
 #[derive(PartialEq, Eq, Debug)]
 pub struct Game {
@@ -190,6 +191,12 @@ impl Game {
             buf.extend(out.to_le_bytes());
             buf.extend(score.to_le_bytes());
 
+            // still don't know how this is possible.
+            // I only add moves if they were played by the engine inside search
+            // and that also had the catch thingy, so if it passed one play filter
+            // why would it fail here?
+            // I wonder if I have some horrible unsafe ub somewhere
+            // though it feels like that should've caused all kinds of issues already
             if catch_unwind(AssertUnwindSafe(|| {
                 board.make_move(mov);
             }))

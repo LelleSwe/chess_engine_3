@@ -14,3 +14,38 @@ spend like a day reading up on shit and implement
 6. tweak datagen, gather another 32m positions, train another 16hl
    must have done something right, running loss dropped to 0.03
    bitch we went to >0 elo diff stc let's go this shit took like 5 days damnation
+7. we generate another 128m positions, train 32hl, IT'S +100 STC. fuck yeah
+   32hl
+   --------------------------------------------------
+   Results of bengan bot vs bengan bot 2 (8+0.08, NULL, 16MB, UHO_Lichess_4852_v1.epd):
+   Elo: 104.96 +/- 27.21, nElo: 99.02 +/- 24.11
+   LOS: 100.00 %, DrawRatio: 17.79 %, PairsRatio: 2.25
+   Games: 798, Wins: 456, Losses: 222, Draws: 120, Points: 516.0 (64.66 %)
+   Ptnml(0-2): [55, 46, 71, 64, 163], WL/DD Ratio: 13.20
+   LLR: 2.96 (100.7%) (-2.94, 2.94) [-0.00, 5.00]
+   --------------------------------------------------
+   --------------------------------------------------
+   Results of bengan bot vs bengan bot 2 (60+0.6, NULL, 16MB, UHO_Lichess_4852_v1.epd):
+   Elo: 132.18 +/- 42.80, nElo: 127.02 +/- 37.15
+   LOS: 100.00 %, DrawRatio: 17.86 %, PairsRatio: 3.31
+   Games: 336, Wins: 201, Losses: 79, Draws: 56, Points: 229.0 (68.15 %)
+   Ptnml(0-2): [23, 9, 30, 35, 71], WL/DD Ratio: 4.00
+   LLR: 2.96 (100.5%) (-2.94, 2.94) [-0.00, 10.00]
+   --------------------------------------------------
+   64hl
+   --------------------------------------------------
+   Results of bengan bot vs bengan bot 2 (8+0.08, NULL, 16MB, UHO_Lichess_4852_v1.epd):
+   Elo: 70.26 +/- 22.21, nElo: 64.03 +/- 19.67
+   LOS: 100.00 %, DrawRatio: 18.53 %, PairsRatio: 1.76
+   Games: 1198, Wins: 636, Losses: 397, Draws: 165, Points: 718.5 (59.97 %)
+   Ptnml(0-2): [116, 61, 111, 90, 221], WL/DD Ratio: 14.86
+   LLR: 2.95 (100.2%) (-2.94, 2.94) [-0.00, 5.00]
+   --------------------------------------------------
+   --------------------------------------------------
+   Results of bengan bot vs bengan bot 2 (60+0.6, NULL, 16MB, UHO_Lichess_4852_v1.epd):
+   Elo: 76.14 +/- 32.76, nElo: 67.04 +/- 27.85
+   LOS: 100.00 %, DrawRatio: 13.04 %, PairsRatio: 1.80
+   Games: 598, Wins: 321, Losses: 192, Draws: 85, Points: 363.5 (60.79 %)
+   Ptnml(0-2): [63, 30, 39, 49, 118], WL/DD Ratio: 12.00
+   LLR: 2.95 (100.2%) (-2.94, 2.94) [-0.00, 10.00]
+   --------------------------------------------------

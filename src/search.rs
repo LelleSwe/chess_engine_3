@@ -15,7 +15,7 @@ use crate::{
     transtable::{NodeType, TranspositionTable},
 };
 
-pub const USE_NNUE: bool = false;
+pub const USE_NNUE: bool = true;
 pub const CHECKMATE: i32 = -32_000;
 
 pub struct SearchData {
