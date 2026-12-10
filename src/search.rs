@@ -52,35 +52,28 @@ impl Engine {
                 break;
             }
             self.statis.set_depth(depth);
-            let tt_entry = self.tt.get(self.get_board().hash);
-            let score = if depth < 6
-                || tt_entry.is_none()
-                || tt_entry.is_some_and(|e| {
-                    let (s, _) = e.get_scoretype();
-                    Self::is_mating_score(s) || Self::gets_mated_score(s)
-                }) {
-                self.movescores.clear();
-                match self.alpha_beta::<true, true>(CHECKMATE, -CHECKMATE, depth, 0) {
-                    Ok(s) => s,
-                    Err(()) => break 'do_search,
-                }
-            }
-            // aspiration windows stuff
-            else {
+
+            let (mut lo, mut hi, mut diff) = (CHECKMATE, -CHECKMATE, 0);
+            if let Some(tt_entry) = self.tt.get(self.get_board().hash)
+                && depth >= 6
+                && !Self::is_anymate(tt_entry.get_scoretype().0)
+            {
                 // since depth > 1 we have done a search and tt entry must exist by
                 // since we ban beta cutoffs at root (and initial search is with CHECKMATE alpha)
                 // the node must be exact
-                let (base, _) = tt_entry.unwrap().get_scoretype();
-                let mut diff = 20;
-                let mut lo = (base - diff).max(CHECKMATE);
-                let mut hi = (base + diff).min(-CHECKMATE);
-                loop {
-                    self.movescores.clear();
-                    let score = match self.alpha_beta::<true, true>(lo, hi, depth, 0) {
-                        Ok(s) => s,
-                        Err(()) => break 'do_search,
-                    };
-
+                let (base, _) = tt_entry.get_scoretype();
+                diff = 20;
+                lo = (base - diff).max(CHECKMATE);
+                hi = (base + diff).min(-CHECKMATE);
+            }
+            let score = loop {
+                self.movescores.clear();
+                let score = match self.alpha_beta::<true, true>(lo, hi, depth, 0) {
+                    Ok(s) => s,
+                    Err(()) => break 'do_search,
+                };
+                // aspiration windows stuff
+                if diff != 0 {
                     const IT: i32 = 512;
                     diff = (diff * 5) / 3;
                     if score < lo {
@@ -100,9 +93,9 @@ impl Engine {
 
                         continue;
                     }
-
-                    break score;
                 }
+
+                break score;
             };
 
             let curr_best_move = self.statis.best_move;
@@ -249,6 +242,7 @@ impl Engine {
     ) -> Result<i32, ()> {
         // unlikely to be the crash cause, but just in case ig
         if plies > 1000 {
+            eprintln!("info string {}:{}", file!(), line!());
             return Ok(alpha);
         }
         // this fucks with aspiration windows for some reason
@@ -543,6 +537,9 @@ impl Engine {
     }
     pub fn is_mating_score(score: i32) -> bool {
         score > -CHECKMATE - 200
+    }
+    pub fn is_anymate(score: i32) -> bool {
+        Self::gets_mated_score(score) || Self::is_mating_score(score)
     }
 
     pub fn negate_score(mut score: i32) -> i32 {
