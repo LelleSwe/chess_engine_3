@@ -125,6 +125,15 @@ impl<T, const N: usize> ArrayVec<T, N> {
         self.data[..self.size].sort_unstable_by_key(cmp);
     }
 
+    // didn't think I'd need this, but what do you know
+    pub fn sort_by_key<K, F>(&mut self, cmp: F)
+    where
+        F: FnMut(&T) -> K,
+        K: Ord,
+    {
+        self.data[..self.size].sort_by_key(cmp);
+    }
+
     pub fn partition_point<F>(&self, cmp: F) -> usize
     where
         F: Fn(&T) -> bool,

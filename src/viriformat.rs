@@ -601,7 +601,7 @@ impl VFStat {
     }
 }
 
-fn pretty_print_list<T: Display>(list: &[T]) {
+pub fn pretty_print_list<T: Display>(list: &[T]) {
     print!("[");
     for (i, l) in list.iter().enumerate() {
         print!("{}", l);

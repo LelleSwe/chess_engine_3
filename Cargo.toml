@@ -13,6 +13,3 @@ debug = true
 opt-level = 3
 target-cpu = "native"
 
-[features]
-default = ["embed_nnue"]
-embed_nnue = []

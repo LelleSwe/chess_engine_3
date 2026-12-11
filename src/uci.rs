@@ -1,5 +1,5 @@
 use std::{
-    fs::{File, OpenOptions},
+    fs::OpenOptions,
     io::{Write, stdin, stdout},
     time::Instant,
 };
@@ -10,9 +10,9 @@ use crate::{
     engine::Engine,
     eval::eval,
     moves::Move,
-    search::USE_NNUE,
+    search::{MAX_PVS, USE_NNUE},
     selfgen::{self, SelfGen},
-    viriformat::{Game, VFStat},
+    viriformat::{Game, VFStat, pretty_print_list},
 };
 
 pub fn uci() {
@@ -38,6 +38,10 @@ pub fn uci() {
                 println!(
                     "option name Hash type spin default {} min 1 max 512",
                     tt_size
+                );
+                println!(
+                    "option name MultiPV type spin default 1 min 1 max {}",
+                    MAX_PVS
                 );
                 println!("uciok");
             }
@@ -66,6 +70,19 @@ pub fn uci() {
                     "weights" => {
                         println!("{}", engine.nnue);
                     }
+                    "movescores" => {
+                        engine
+                            .movescores
+                            .iter()
+                            .for_each(|e| print!("({}, {}) ", e.0, e.1));
+                        println!()
+                    }
+                    "multiscore" => {
+                        let mut ms = engine.pv_table().get_multi_first();
+                        ms.sort_by_key(|e| -e.1);
+                        ms.iter()
+                            .for_each(|(mov, score)| println!("{} {}", score, mov));
+                    }
                     _ => (),
                 };
             }
@@ -83,6 +100,17 @@ pub fn uci() {
                                 engine.set_tt_size(tt_size);
                             }
                         }
+                        "MultiPV" => {
+                            if let Some("value") = parts.next() {
+                                let value = parts
+                                    .next()
+                                    .map(|e| usize::from_str_radix(e, 10).ok())
+                                    .flatten()
+                                    .unwrap_or(0);
+                                engine.set_multipv(value);
+                            }
+                        }
+
                         _ => (),
                     }
                 }

@@ -6,11 +6,11 @@ use crate::{
     bitboard::Bitboard,
     board::{Board, Player},
     eval::eval,
-    move_ordering::{HHData, KillerData},
+    move_ordering::{HistoryData, KillerData},
     movegen::MoveGen,
     moves::{DefaultMoveList, Move, MoveList},
     nnue::{CONST_NNUE, Column, NNUE},
-    search::{SearchData, USE_NNUE},
+    search::{MAX_PLIES, PVTable, SearchData, USE_NNUE},
     timestat::TimeStat,
     transtable::{TTEntry, TranspositionTable},
     zobrist::{IdHash, Zobrist},
@@ -25,6 +25,10 @@ pub struct Engine {
     pub search: SearchData,
     pub tt: TranspositionTable,
     pub repeat: HashMap<Zobrist, u32, IdHash>,
+    // I think this thing kind of big, so  that why stack overflow
+    // guess make sense 2mb extra on stack in tests causes issues?
+    pub pv_table: Box<PVTable>,
+
     // selfgen shit
     pub movescores: ArrayVec<(Move, i16), 256>,
     pub init_board: Board,
@@ -36,9 +40,6 @@ pub struct Engine {
 
 impl Engine {
     pub fn new() -> Self {
-        #[cfg(not(feature = "embed_nnue"))]
-        let nnue = NNUE::new_mmap(NNUE_PATH).unwrap();
-        #[cfg(feature = "embed_nnue")]
         let nnue = &CONST_NNUE;
         let board = Board::default();
         let (stm, nstm) = NNUE::from_board(&board);
@@ -52,13 +53,15 @@ impl Engine {
             ply_count: 0,
             statis: TimeStat::new(),
             search: SearchData {
-                hh: HHData::new(),
+                hh: HistoryData::new(),
                 kl: KillerData::new(),
-                imp: [0; 1024],
+                imp: [0; MAX_PLIES],
             },
             // tt size is default set in uci, as well as spinner setoption Hash
             tt: TranspositionTable::new(1 << 16),
             repeat: HashMap::with_hasher(IdHash::new()),
+
+            pv_table: Box::new(PVTable::new(1)),
 
             movescores: ArrayVec::new(),
             init_board: Board::default(),
@@ -361,5 +364,14 @@ impl Engine {
         }
 
         return -1;
+    }
+
+    pub fn set_multipv(&mut self, mpv: usize) {
+        assert!(mpv <= 5);
+        self.pv_table.multi_count = mpv;
+    }
+
+    pub fn pv_table(&self) -> &PVTable {
+        &self.pv_table
     }
 }

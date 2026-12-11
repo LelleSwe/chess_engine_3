@@ -27,9 +27,6 @@ pub struct TimeStat {
     hard_deadline: Option<Instant>,
     soft_nodes: Option<u64>,
     hard_nodes: Option<u64>,
-    // I think this thing kind of big, so  that why stack overflow
-    // guess make sense 2mb extra on stack in tests causes issues?
-    pub pv_table: Box<PVTable>,
 }
 
 impl TimeStat {
@@ -56,7 +53,6 @@ impl TimeStat {
             hard_deadline: None,
             soft_nodes: None,
             hard_nodes: None,
-            pv_table: Box::new(PVTable::new()),
         }
     }
 
@@ -266,18 +262,18 @@ impl TimeStat {
         ret
     }
 
-    pub fn print_status(&self, tt_fi_si: (usize, usize)) {
+    pub fn print_status(&self, tt_fi_si: (usize, usize), pvt: &Box<PVTable>) {
         let score_str = Self::format_score(self.best_score);
         let out = format!(
-            "info score {} depth {} seldepth {} time {} nodes {} nps {} pv {} hashfull {}",
+            "info score {} depth {} seldepth {} time {} nodes {} nps {} hashfull {} {}",
             score_str,
             self.depth,
             self.seldepth,
             (self.timer.unwrap() - self.start.unwrap()).as_millis(),
             self.total_nodes,
             self.nps,
-            self.pv_table,
-            (1000 * tt_fi_si.0) / tt_fi_si.1
+            (1000 * tt_fi_si.0) / tt_fi_si.1,
+            pvt,
         );
         println!("{}", out);
     }

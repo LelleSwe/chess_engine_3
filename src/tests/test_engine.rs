@@ -59,13 +59,14 @@ mod __ {
         let mut engine = Engine::new();
         let _ = engine.add_wtime("9000");
         let _ = engine.add_btime("9000");
+        engine.suppress_print = true;
         for (fen, _, moves) in puzzles {
             let board = Board::from_fen(fen);
             engine.set_board(board);
             engine.make_move(moves[0]);
             engine.search();
 
-            let pvs = engine.statis.pv_table.moves();
+            let pvs = engine.pv_table.moves();
             for (expected, actual) in moves.into_iter().skip(1).zip(pvs) {
                 // let actual = pvs.next().unwrap();
                 assert_eq!(expected, actual, "at {} got through {} puzzles", fen, count);
@@ -108,8 +109,8 @@ mod __ {
 
         engine.search();
         assert_eq!(0, engine.statis.best_score());
-        let line = format!("{}", engine.statis.pv_table);
-        println!("{}", engine.statis.pv_table);
+        let line = format!("{}", engine.pv_table);
+        println!("{}", engine.pv_table);
         let poss = [
             "h1g1 h3g3 g1h1 g3h3 h1g1 h3g3 g1h1 g3h3",
             "h1g1 h3g3 g1h1 g3h3",

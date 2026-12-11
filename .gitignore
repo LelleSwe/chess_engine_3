@@ -19,3 +19,4 @@ huh.bullet
 *.bin
 *.vf
 *.tar.gz
+/ignore*

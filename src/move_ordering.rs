@@ -66,11 +66,15 @@ impl KillerData {
 */
 const PIECE_VALUES: [i16; 7] = [0, 1, 3, 3, 5, 9, 0];
 
-pub struct HHData {
+pub struct HistoryData {
+    // [stm][from][to]
     hh_boards: [[[i16; 64]; 64]; 2],
+    // like, [plies][pc][to][ppc][pto][stm] or smth
+    // holy massive table
+    // continuation: [i16;]; 64]; 6]; 64]; 6]
 }
 
-impl HHData {
+impl HistoryData {
     pub fn new() -> Self {
         Self {
             hh_boards: [[[0; 64]; 64]; 2],
@@ -228,7 +232,7 @@ impl MultiList {
         &mut self,
         board: &Board,
         mg: &MoveGen,
-        hh: &HHData,
+        hh: &HistoryData,
         kill: &KillerData,
         plies: usize,
     ) -> Option<Move> {

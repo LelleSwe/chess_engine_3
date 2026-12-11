@@ -264,11 +264,12 @@ impl SelfGen {
 
                 let base = engine1.movescores[0].1;
                 let (mov, score) = if remain_plies == 0 {
-                    engine1.movescores.sort_unstable_by_key(|e| -e.1);
+                    engine1.movescores.sort_by_key(|e| -e.1);
                     let last = engine1
                         .movescores
                         .partition_point(|e| e.1 + 15 > base)
-                        .max(1);
+                        .max(1)
+                        .min(5);
                     let idx = (next(&mut seed) as usize % last).min(engine1.movescores.size() - 1);
                     remain_plies = 2 + next(&mut seed) % 3;
                     engine1.movescores[idx]

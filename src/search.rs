@@ -9,7 +9,7 @@ use crate::{
     bitboard::Bitboard,
     engine::Engine,
     eval::eval,
-    move_ordering::{HHData, KillerData, MultiList},
+    move_ordering::{HistoryData, KillerData, MultiList},
     movegen::MoveGen,
     moves::{DefaultMoveList, Move, MoveList},
     transtable::{NodeType, TranspositionTable},
@@ -18,18 +18,20 @@ use crate::{
 pub const USE_NNUE: bool = true;
 pub const CHECKMATE: i32 = -32_000;
 
+pub const MAX_PLIES: usize = 1024;
 pub struct SearchData {
-    pub hh: HHData,
+    pub hh: HistoryData,
     pub kl: KillerData,
-    pub imp: [i32; 1024],
+    pub imp: [i32; MAX_PLIES],
 }
 
 impl Engine {
     pub fn search(&mut self) -> Move {
         let mut movescores = ArrayVec::new();
         self.search.hh.decay();
+        self.pv_table.clear();
         self.ensure_movegen();
-        {
+        let max_lines = {
             let board = self.boards.get(self.ply_count).unwrap();
             self.statis.calc_deadlines(board.player);
 
@@ -39,10 +41,12 @@ impl Engine {
             if wth.len() == 0 && !MoveGen::in_check(board) {
                 return Move::null();
             };
-        }
+            wth.len()
+        };
 
         let mut depth = self.statis.search_depth.unwrap_or(1) as i32;
         let mut best_move = Move::null();
+        let mut best_mate = 0;
         self.statis.should_search = true;
         'do_search: while !self.statis.soft_deadline_passed()
             && !self.statis.passed_depth(depth as i64)
@@ -52,75 +56,93 @@ impl Engine {
                 break;
             }
             self.statis.set_depth(depth);
+            self.pv_table.clear();
 
-            let (mut lo, mut hi, mut diff) = (CHECKMATE, -CHECKMATE, 0);
-            if let Some(tt_entry) = self.tt.get(self.get_board().hash)
-                && depth >= 6
-                && !Self::is_anymate(tt_entry.get_scoretype().0)
-            {
-                // since depth > 1 we have done a search and tt entry must exist by
-                // since we ban beta cutoffs at root (and initial search is with CHECKMATE alpha)
-                // the node must be exact
-                let (base, _) = tt_entry.get_scoretype();
-                diff = 20;
-                lo = (base - diff).max(CHECKMATE);
-                hi = (base + diff).min(-CHECKMATE);
-            }
-            let score = loop {
-                self.movescores.clear();
-                let score = match self.alpha_beta::<true, true>(lo, hi, depth, 0) {
-                    Ok(s) => s,
-                    Err(()) => break 'do_search,
-                };
-                // aspiration windows stuff
-                if diff != 0 {
-                    const IT: i32 = 512;
-                    diff = (diff * 5) / 3;
-                    if score < lo {
-                        if diff < IT {
-                            lo = (score - diff).max(CHECKMATE);
-                        } else {
-                            lo = CHECKMATE;
-                        }
-                        continue;
-                    }
-                    if score > hi {
-                        if diff < IT {
-                            hi = (score + diff).min(-CHECKMATE);
-                        } else {
-                            hi = -CHECKMATE;
-                        }
-
-                        continue;
-                    }
+            let mut inner_score = 0;
+            let mut inner_move = Move::null();
+            for i in 0..self.pv_table.multi_count.min(max_lines) {
+                let (mut lo, mut hi, mut diff) = (CHECKMATE, -CHECKMATE, 0);
+                if let Some(tt_entry) = self.tt.get(self.get_board().hash)
+                    && depth >= 6
+                    && !Self::is_anymate(tt_entry.get_scoretype().0)
+                {
+                    // since depth > 1 we have done a search and tt entry must exist by
+                    // since we ban beta cutoffs at root (and initial search is with CHECKMATE alpha)
+                    // the node must be exact
+                    let (base, _) = tt_entry.get_scoretype();
+                    diff = 20;
+                    lo = (base - diff).max(CHECKMATE);
+                    hi = (base + diff).min(-CHECKMATE);
                 }
+                let score = loop {
+                    self.movescores.clear();
+                    let score = match self.alpha_beta::<true, true>(lo, hi, depth, 0) {
+                        Ok(s) => s,
+                        Err(()) => break 'do_search,
+                    };
+                    // aspiration windows stuff
+                    if diff != 0 {
+                        const IT: i32 = 512;
+                        diff = (diff * 5) / 3;
+                        if score < lo {
+                            if diff < IT {
+                                lo = (score - diff).max(CHECKMATE);
+                            } else {
+                                lo = CHECKMATE;
+                            }
+                            continue;
+                        }
+                        if score > hi {
+                            if diff < IT {
+                                hi = (score + diff).min(-CHECKMATE);
+                            } else {
+                                hi = -CHECKMATE;
+                            }
 
-                break score;
-            };
+                            continue;
+                        }
+                    }
 
-            let curr_best_move = self.statis.best_move;
+                    break score;
+                };
+
+                if i == 0 {
+                    inner_score = score;
+                    inner_move = self.statis.best_move;
+                }
+            }
 
             if self.statis.should_search {
+                self.pv_table.add_multi_line(inner_score);
                 // keep old until we finish search
                 movescores.clear();
                 self.movescores
                     .iter()
                     .for_each(|&elem| movescores.push(elem));
                 depth += 1;
-                best_move = curr_best_move;
-                self.statis.set_best_score(score);
+                best_move = inner_move;
+                self.statis.set_best_score(inner_score);
                 if !self.suppress_print {
-                    self.statis.print_status(self.tt.filled_size());
+                    self.statis
+                        .print_status(self.tt.filled_size(), &self.pv_table);
                 }
             }
 
             // if we already found mate then no need to continue
-            if Self::is_mating_score(score) {
-                break;
+            if Self::is_mating_score(inner_score) {
+                if inner_score == best_mate {
+                    break;
+                } else {
+                    best_mate = inner_score
+                }
             }
         }
 
         std::mem::swap(&mut movescores, &mut self.movescores);
+        assert!(!self.movescores.iter().any(|e| e.0 == Move::null()));
+        let mut scores = self.movescores.iter().map(|e| e.1).collect::<Vec<_>>();
+        scores.sort_by_key(|e| -e);
+        // pretty_print_list(&scores);
         #[cfg(not(test))]
         self.statis.clear();
         best_move
@@ -247,8 +269,8 @@ impl Engine {
         }
         // this fucks with aspiration windows for some reason
         // maybe tt early return or smth?
-        if !ROOT && PV {
-            self.statis.pv_table.set_plies(plies);
+        if PV {
+            self.pv_table.set_plies(plies);
         }
         // 3-fold repetition detection
         // if we are in root and 2+ rep, there is still legal moves available,
@@ -257,6 +279,10 @@ impl Engine {
         // but doesn't seem like it oh well. Prob too rare ig
         if (!ROOT && self.is_2p_rep()) || self.is_3rep() || self.get_board().move50 == 100 {
             return Ok(0);
+        }
+
+        if alpha >= beta {
+            return Ok(alpha);
         }
 
         let in_check = MoveGen::in_check(self.get_board());
@@ -371,6 +397,9 @@ impl Engine {
             &self.search.kl,
             plies,
         ) {
+            if ROOT && self.pv_table.multi_startswith(mov) {
+                continue;
+            }
             // try some futility, see what happens
             if !PV
                 && move_count > 1
@@ -409,6 +438,7 @@ impl Engine {
             self.make_move(mov);
             let mut score = 0;
 
+            let s_depth = depth - 1;
             // lmr
             // I should change these conditions shouldn't I
             if depth >= 3 && move_count > 4 {
@@ -419,14 +449,14 @@ impl Engine {
                 score = Self::negate_score(self.alpha_beta::<false, false>(
                     -alpha - 1,
                     -alpha,
-                    depth - 1 - reduction,
+                    s_depth - reduction,
                     plies + 1,
                 )?);
                 if score > alpha {
                     score = Self::negate_score(self.alpha_beta::<false, false>(
                         -alpha - 1,
                         -alpha,
-                        depth - 1,
+                        s_depth,
                         plies + 1,
                     )?);
                 }
@@ -436,7 +466,7 @@ impl Engine {
                 score = Self::negate_score(self.alpha_beta::<false, false>(
                     -alpha - 1,
                     -alpha,
-                    depth - 1,
+                    s_depth,
                     plies + 1,
                 )?);
             }
@@ -445,7 +475,7 @@ impl Engine {
                 score = Self::negate_score(self.alpha_beta::<true, false>(
                     -beta,
                     -alpha,
-                    depth - 1,
+                    s_depth,
                     plies + 1,
                 )?);
             }
@@ -454,6 +484,7 @@ impl Engine {
             // for selfgen random picking
             if ROOT {
                 assert_eq!(score, score as i16 as i32);
+                assert_ne!(Move::null(), mov);
                 self.movescores.push((mov, score as i16));
             }
 
@@ -474,7 +505,7 @@ impl Engine {
                         self.statis.best_move = best_move;
                     }
                     if PV {
-                        self.statis.pv_table.push(mov, plies);
+                        self.pv_table.push(mov, plies);
                     }
                 }
             }
@@ -552,16 +583,27 @@ impl Engine {
 }
 
 const MAXPVSIZE: usize = 1024;
+pub const MAX_PVS: usize = 5;
 pub struct PVTable {
     inner: [[Move; MAXPVSIZE]; MAXPVSIZE],
     len: [usize; MAXPVSIZE],
+    pub multi_count: usize,
+    multi_pv: [[Move; MAXPVSIZE]; MAX_PVS],
+    multi_len: [usize; MAX_PVS],
+    multi_scores: [i32; MAX_PVS],
+    multi_filled: usize,
 }
 
 impl PVTable {
-    pub fn new() -> Self {
+    pub fn new(multi_pv: usize) -> Self {
         Self {
             inner: [[Move::null(); MAXPVSIZE]; MAXPVSIZE],
             len: [1; MAXPVSIZE],
+            multi_count: multi_pv,
+            multi_pv: [[Move::null(); MAXPVSIZE]; MAX_PVS],
+            multi_len: [0; MAX_PVS],
+            multi_scores: [0; MAX_PVS],
+            multi_filled: 0,
         }
     }
 
@@ -577,21 +619,101 @@ impl PVTable {
         self.inner[0].iter().take(self.len[0]).map(|e| e.clone())
     }
 
+    pub fn multi_moves(&self, idx: usize) -> impl Iterator<Item = Move> {
+        self.multi_pv[idx]
+            .iter()
+            .take(self.multi_len[idx])
+            .map(|e| e.clone())
+    }
+
     pub fn set_plies(&mut self, plies: usize) {
         self.len[plies] = plies
+    }
+
+    pub fn clear(&mut self) {
+        self.len.iter_mut().for_each(|e| *e = 0);
+        self.multi_filled = 0;
+        self.multi_len.iter_mut().for_each(|e| *e = 0);
+        self.multi_pv.iter_mut().for_each(|e| e[0] = Move::null());
+    }
+
+    pub fn add_multi_line(&mut self, score: i32) {
+        let mut i = 0;
+        while i < self.len[0]
+            && let mov = self.inner[0][i]
+        {
+            self.multi_pv[self.multi_filled][i] = mov;
+            i += 1;
+        }
+        self.multi_len[self.multi_filled] = self.len[0];
+        self.multi_scores[self.multi_filled] = score;
+        self.multi_filled += 1;
+    }
+
+    pub fn sort_multi(&mut self) {
+        let mut idxscore = [(0, 0); MAX_PVS];
+        for (i, &score) in self.multi_scores.iter().enumerate().take(self.multi_filled) {
+            idxscore[i] = (i, score);
+        }
+        idxscore[..self.multi_filled].sort_unstable_by_key(|e| -e.1);
+        for i in 0..self.multi_filled {
+            for j in 1..self.multi_filled {
+                if idxscore[j].0 == i {
+                    idxscore.swap(i, j);
+                    for k in 0..self.multi_len[i].max(self.multi_len[j]) as usize {
+                        let a = self.multi_pv[i][k];
+                        let b = self.multi_pv[j][k];
+
+                        self.multi_pv[i][k] = b;
+                        self.multi_pv[j][k] = a;
+                    }
+                    self.multi_len.swap(i, j);
+                    self.multi_scores.swap(i, j);
+                }
+            }
+        }
+    }
+
+    pub fn get_multi_first(&self) -> Vec<(Move, i32)> {
+        self.multi_pv
+            .iter()
+            .map(|e| e[0])
+            .zip(self.multi_scores.iter().map(|e| *e))
+            .take(self.multi_filled)
+            .collect()
+    }
+
+    pub fn multi_startswith(&self, mov: Move) -> bool {
+        self.multi_pv
+            .iter()
+            .map(|e| e[0])
+            .take(self.multi_filled)
+            .any(|e| e == mov)
     }
 }
 
 impl Display for PVTable {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        let mut it = self.moves();
-        let mut has_next = it.size_hint().0 > 1;
-        while let Some(mov) = it.next() {
-            std::fmt::Display::fmt(&mov, f)?;
-            if has_next {
+        for i in 0..self.multi_filled {
+            let mut it = self.multi_moves(i);
+            let mut has_next = it.size_hint().0 > 1;
+            if self.multi_filled > 1 {
+                f.write_str("multipv ")?;
+                Display::fmt(&(i + 1), f)?;
+                f.write_char(' ')?;
+            } else {
+                f.write_str("pv ")?;
+            }
+            while let Some(mov) = it.next() {
+                std::fmt::Display::fmt(&mov, f)?;
+                if has_next {
+                    f.write_char(' ')?;
+                }
+                has_next = it.size_hint().0 > 1;
+            }
+            if i != self.multi_filled - 1 {
                 f.write_char(' ')?;
             }
-            has_next = it.size_hint().0 > 1;
         }
         Ok(())
     }
