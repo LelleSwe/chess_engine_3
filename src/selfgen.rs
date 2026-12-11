@@ -165,7 +165,7 @@ impl SelfGen {
         adj_win: Option<(i32, i32, i32)>,
     ) {
         let mut seed = [seed, 321];
-        let mut remain_plies = 1;
+        // let mut remain_plies = 1;
         engine1.suppress_print = true;
         // engine2.suppress_print = true;
 
@@ -248,7 +248,7 @@ impl SelfGen {
                         continue 'aaaaa;
                     }
                 }
-                remain_plies -= 1;
+                // remain_plies -= 1;
                 // so I read on stockfish discord that a few random moves every now and then is good
                 // for training. However, I suspect that this fails horribly for me because it's
                 // possible that like the top 1 move is +5, and then everything else is -5 and so
@@ -261,22 +261,32 @@ impl SelfGen {
                 // normal alpha-beta won't be accurate anyway since that's also alpha-beta, so
                 // probably fine I think. I'm probably gonna try putting a 15-cp acceptable interval
                 // at some point and seeing how it goes
+                //
+                // did some more pondering and research, and 1. I need to sort movescores using a stable sort instead
+                // of unstable since alpha-beta will converge every move into the same score as
+                // depth increaeses, so everyone but the first may be inaccurate, which leads to 2.
+                // to actually do this random deviation I need to search with multipv, but that shreds
+                // per-move efficiency so I'm a bit worried that the results for my moves will be bad
 
-                let base = engine1.movescores[0].1;
-                let (mov, score) = if remain_plies == 0 {
-                    engine1.movescores.sort_by_key(|e| -e.1);
-                    let last = engine1
-                        .movescores
-                        .partition_point(|e| e.1 + 15 > base)
-                        .max(1)
-                        .min(5);
-                    let idx = (next(&mut seed) as usize % last).min(engine1.movescores.size() - 1);
-                    remain_plies = 2 + next(&mut seed) % 3;
-                    engine1.movescores[idx]
-                } else {
-                    engine1.movescores[0]
-                };
-                // let (mov, score) = engine1.movescores[0];
+                // engine1.movescores.sort_by_key(|e| -e.1);
+                // let base = engine1.movescores[0].1;
+                // let (mov, score) = if remain_plies == 0 {
+                //     let last = engine1
+                //         .movescores
+                //         .partition_point(|e| e.1 + 15 > base)
+                //         .max(1)
+                //         .min(5);
+                //     let idx = (next(&mut seed) as usize % last).min(engine1.movescores.size() - 1);
+                //     remain_plies = 2 + next(&mut seed) % 3;
+                //     engine1.movescores[idx]
+                // } else {
+                //     engine1.movescores[0]
+                // };
+                let &(mov, score) = engine1
+                    .movescores
+                    .iter()
+                    .reduce(|acc, ms| if ms.1 > acc.1 { ms } else { acc })
+                    .unwrap();
                 best_move = mov;
                 best_score = score;
 

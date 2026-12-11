@@ -71,6 +71,7 @@ pub fn uci() {
                         println!("{}", engine.nnue);
                     }
                     "movescores" => {
+                        engine.movescores.sort_by_key(|e| -e.1);
                         engine
                             .movescores
                             .iter()
@@ -78,10 +79,18 @@ pub fn uci() {
                         println!()
                     }
                     "multiscore" => {
-                        let mut ms = engine.pv_table().get_multi_first();
+                        let mut ms = engine.pv_table().get_multi_lines();
                         ms.sort_by_key(|e| -e.1);
-                        ms.iter()
-                            .for_each(|(mov, score)| println!("{} {}", score, mov));
+                        ms.iter().for_each(|(mov, score)| {
+                            print!("{} ", score);
+                            for (i, c) in mov.iter().enumerate() {
+                                print!("{}", c);
+                                if i + 1 != mov.len() {
+                                    print!(" ");
+                                }
+                            }
+                            println!();
+                        });
                     }
                     _ => (),
                 };

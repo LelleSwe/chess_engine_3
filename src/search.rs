@@ -60,11 +60,15 @@ impl Engine {
 
             let mut inner_score = 0;
             let mut inner_move = Move::null();
-            for i in 0..self.pv_table.multi_count.min(max_lines) {
+            let mvlines = self.pv_table.multi_count.min(max_lines);
+            for i in 0..mvlines {
                 let (mut lo, mut hi, mut diff) = (CHECKMATE, -CHECKMATE, 0);
                 if let Some(tt_entry) = self.tt.get(self.get_board().hash)
                     && depth >= 6
                     && !Self::is_anymate(tt_entry.get_scoretype().0)
+                    // can't aspiration window in multipv,
+                    // the best previous is unlikely to be matched by best next
+                    && !self.pv_table.multi_startswith(tt_entry.best_move)
                 {
                     // since depth > 1 we have done a search and tt entry must exist by
                     // since we ban beta cutoffs at root (and initial search is with CHECKMATE alpha)
@@ -84,7 +88,7 @@ impl Engine {
                     if diff != 0 {
                         const IT: i32 = 512;
                         diff = (diff * 5) / 3;
-                        if score < lo {
+                        if score <= lo {
                             if diff < IT {
                                 lo = (score - diff).max(CHECKMATE);
                             } else {
@@ -92,7 +96,7 @@ impl Engine {
                             }
                             continue;
                         }
-                        if score > hi {
+                        if score >= hi {
                             if diff < IT {
                                 hi = (score + diff).min(-CHECKMATE);
                             } else {
@@ -110,10 +114,12 @@ impl Engine {
                     inner_score = score;
                     inner_move = self.statis.best_move;
                 }
+                if self.statis.should_search {
+                    self.pv_table.add_multi_line(score);
+                }
             }
 
             if self.statis.should_search {
-                self.pv_table.add_multi_line(inner_score);
                 // keep old until we finish search
                 movescores.clear();
                 self.movescores
@@ -556,10 +562,6 @@ impl Engine {
             plies as i32,
         );
 
-        if ROOT {
-            // dbg!(&self.statis.pv_table.len);
-        }
-
         Ok(best_score)
     }
 
@@ -589,9 +591,9 @@ pub struct PVTable {
     len: [usize; MAXPVSIZE],
     pub multi_count: usize,
     multi_pv: [[Move; MAXPVSIZE]; MAX_PVS],
-    multi_len: [usize; MAX_PVS],
+    pub multi_len: [usize; MAX_PVS],
     multi_scores: [i32; MAX_PVS],
-    multi_filled: usize,
+    pub multi_filled: usize,
 }
 
 impl PVTable {
@@ -674,10 +676,11 @@ impl PVTable {
         }
     }
 
-    pub fn get_multi_first(&self) -> Vec<(Move, i32)> {
+    pub fn get_multi_lines(&self) -> Vec<(&[Move], i32)> {
         self.multi_pv
             .iter()
-            .map(|e| e[0])
+            .enumerate()
+            .map(|(i, e)| &e[..self.multi_len[i]])
             .zip(self.multi_scores.iter().map(|e| *e))
             .take(self.multi_filled)
             .collect()
