@@ -5,14 +5,14 @@ use core::mem::transmute;
 
 use crate::board::{Board, Player};
 
-const LSIZE: usize = 32;
+const LSIZE: usize = 64;
 
 // train shits
 const SCALE: i32 = 400;
 const QA: i32 = 255;
 const QB: i32 = 64;
 
-pub const CONST_NNUE: NNUE = unsafe { transmute(*include_bytes!(".././nets/160m_32hl.bin")) };
+pub const CONST_NNUE: NNUE = unsafe { transmute(*include_bytes!(".././nets/288m_test3_64hl.bin")) };
 
 #[repr(C)]
 

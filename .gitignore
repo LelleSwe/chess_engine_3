@@ -20,3 +20,4 @@ huh.bullet
 *.vf
 *.tar.gz
 /ignore*
+/_src

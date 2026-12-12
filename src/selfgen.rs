@@ -169,7 +169,6 @@ impl SelfGen {
         engine1.suppress_print = true;
         // engine2.suppress_print = true;
 
-        let mut max_loop = 5;
         'aaaaa: loop {
             let mut seen_games = 0;
             let mut seen_positions = 0;
@@ -223,9 +222,11 @@ impl SelfGen {
                 continue 'aaaaa;
             }
 
-            let mut best_score;
+            let mut best_score = 0;
             let mut best_move = Move::null();
+            // let mut max_loop = 5;
             let outcome = loop {
+                engine1.ensure_movegen();
                 let outcome = engine1.game_outcome();
                 if outcome != -1 {
                     break outcome;
@@ -242,9 +243,30 @@ impl SelfGen {
                 // not clear why this happens
                 // just gonna try and do a re-search, see what happens
                 if engine1.movescores.size() == 0 {
-                    let _ = engine1.search();
+                    engine1.add_softnodes(&softnodes).unwrap();
+                    engine1.add_hardnodes(&hardnodes).unwrap();
+                    let mov = engine1.search();
+                    eprintln!(
+                        "found move {} at score {}",
+                        mov,
+                        engine1.statis.best_score()
+                    );
+                    eprintln!("{}", engine1.get_board());
+                    eprintln!("Player: {:?}", engine1.get_board().player);
+                    eprintln!("White castle: {}", engine1.get_board().white_castle);
+                    eprintln!("Black castle: {}", engine1.get_board().black_castle);
+                    eprintln!("En passant square: \n{}", engine1.get_board().enp_square);
+
                     if engine1.movescores.size() == 0 {
                         eprintln!("triggered size fail");
+                        let mut move_list = DefaultMoveList::new();
+                        engine1.ensure_movegen();
+                        // engine2.ensure_movegen();
+                        engine1
+                            .get_movegen()
+                            .unwrap()
+                            .generate_moves(engine1.get_board(), &mut move_list);
+                        eprintln!("{}", &move_list);
                         continue 'aaaaa;
                     }
                 }
@@ -287,18 +309,27 @@ impl SelfGen {
                     .iter()
                     .reduce(|acc, ms| if ms.1 > acc.1 { ms } else { acc })
                     .unwrap();
-                best_move = mov;
-                best_score = score;
 
                 // maybe tt move illegal or smth? Try a re-search?
+                engine1.ensure_movegen();
                 if !is_legal(engine1.get_movegen().unwrap(), engine1.get_board(), mov) {
-                    max_loop -= 1;
+                    // max_loop -= 1;
                     // just in case it's something truly strange so we don't permastall thread
-                    if max_loop == 0 {
-                        continue 'aaaaa;
-                    }
-                    continue;
+                    // eprintln!("triggered illegal fail");
+                    // eprintln!(
+                    //     "tt? {}",
+                    //     engine1
+                    //         .tt
+                    //         .get(engine1.get_board().hash)
+                    //         .is_some_and(|e| e.best_move == mov)
+                    // );
+                    // if max_loop == 0 {
+                    continue 'aaaaa;
+                    // }
+                    // continue;
                 }
+                best_move = mov;
+                best_score = score;
                 {
                     let mut move_list = DefaultMoveList::new();
                     engine1.ensure_movegen();
@@ -308,7 +339,7 @@ impl SelfGen {
                         .unwrap()
                         .generate_moves(engine1.get_board(), &mut move_list);
                     if !move_list.contains(mov) {
-                        // eprintln!("triggered containment fail");
+                        eprintln!("triggered containment fail");
                         continue 'aaaaa;
                     }
                 }

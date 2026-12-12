@@ -152,6 +152,7 @@ impl TimeStat {
             && self.hard_nodes.is_none()
             && self.soft_nodes.is_none()
         {
+            eprintln!("set depth");
             self.search_depth = Some(6);
         }
 

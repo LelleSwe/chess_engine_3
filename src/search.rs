@@ -44,6 +44,8 @@ impl Engine {
             wth.len()
         };
 
+        let mut move_score_raised = false;
+
         let mut depth = self.statis.search_depth.unwrap_or(1) as i32;
         let mut best_move = Move::null();
         let mut best_mate = 0;
@@ -51,10 +53,6 @@ impl Engine {
         'do_search: while !self.statis.soft_deadline_passed()
             && !self.statis.passed_depth(depth as i64)
         {
-            // in some cases we can fully exhaust the search space, and need to break early
-            if depth >= 1024 {
-                break;
-            }
             self.statis.set_depth(depth);
             self.pv_table.clear();
 
@@ -121,10 +119,18 @@ impl Engine {
 
             if self.statis.should_search {
                 // keep old until we finish search
-                movescores.clear();
-                self.movescores
-                    .iter()
-                    .for_each(|&elem| movescores.push(elem));
+                // if movescores.size() > 0 {
+                //     assert!(self.movescores.size() > 0);
+                // }
+                if self.movescores.size() > 0 {
+                    movescores.clear();
+                    self.movescores
+                        .iter()
+                        .for_each(|&elem| movescores.push(elem));
+                    if movescores.size() > 0 {
+                        move_score_raised = true;
+                    }
+                }
                 depth += 1;
                 best_move = inner_move;
                 self.statis.set_best_score(inner_score);
@@ -142,9 +148,23 @@ impl Engine {
                     best_mate = inner_score
                 }
             }
+
+            // in some cases we can fully exhaust the search space, and need to break anyway
+            if depth >= 1000 {
+                break;
+            }
         }
 
         std::mem::swap(&mut movescores, &mut self.movescores);
+        if self.movescores.size() == 0 {
+            eprintln!(
+                "self {} tmp {} depth {} raised {}",
+                self.movescores.size(),
+                movescores.size(),
+                depth,
+                move_score_raised
+            );
+        }
         assert!(!self.movescores.iter().any(|e| e.0 == Move::null()));
         let mut scores = self.movescores.iter().map(|e| e.1).collect::<Vec<_>>();
         scores.sort_by_key(|e| -e);

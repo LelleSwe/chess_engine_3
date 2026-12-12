@@ -319,6 +319,17 @@ impl Engine {
         mg.generate_moves(self.get_board(), &mut list);
         let board = self.get_board();
 
+        // repetition draw
+        if self.is_3rep() {
+            return 1;
+        }
+
+        // 50 move rule
+        if self.get_board().move50 == 100 {
+            return 1;
+        }
+
+        // no legal moves
         if list.len() == 0 {
             if !mg.in_checkp() {
                 return 1;
