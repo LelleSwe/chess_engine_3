@@ -1,17 +1,18 @@
-use core::clone::Clone;
-use core::iter::{self};
-use core::time::Duration;
-use core::{error::Error, iter::Iterator};
 use std::fs::{File, OpenOptions};
 use std::io::{BufRead, BufReader, BufWriter, Write};
+use std::iter;
+use std::mem;
 use std::panic::AssertUnwindSafe;
 use std::panic::catch_unwind;
 use std::random::random;
+use std::sync::atomic::AtomicU64;
+use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Arc, Mutex};
 use std::thread::{self, sleep};
+use std::time::Duration;
 use std::time::Instant;
+use std::{error::Error, iter::Iterator};
 
-use crate::eval::eval;
 use crate::movegen::is_legal;
 use crate::moves::{DefaultMoveList, MoveList};
 use crate::viriformat::*;
@@ -44,6 +45,10 @@ const ABN: (u128, u128, u128) = (
     8801002080178268113,
     5545926495828813551,
 );
+static BLUNDER_SUCC: AtomicU64 = AtomicU64::new(0);
+static BLUNDER_FAIL: AtomicU64 = AtomicU64::new(0);
+static WIN_ADJS: AtomicU64 = AtomicU64::new(0);
+static DRAW_ADJS: AtomicU64 = AtomicU64::new(0);
 
 impl SelfGen {
     pub fn new(
@@ -152,6 +157,18 @@ impl SelfGen {
                 break;
             }
         }
+
+        eprintln!();
+        eprintln!(
+            "blunder successes {}, fails {}",
+            BLUNDER_SUCC.load(Relaxed),
+            BLUNDER_FAIL.load(Relaxed)
+        );
+        eprintln!(
+            "draw adjs {}, win adjs {}",
+            DRAW_ADJS.load(Relaxed),
+            WIN_ADJS.load(Relaxed)
+        );
     }
 
     pub fn worker_run(
@@ -165,9 +182,18 @@ impl SelfGen {
         adj_win: Option<(i32, i32, i32)>,
     ) {
         let mut seed = [seed, 321];
-        // let mut remain_plies = 1;
+        let mut remain_plies = 1;
+        engine1.add_softnodes(&softnodes).unwrap();
+        engine1.add_hardnodes(&hardnodes).unwrap();
         engine1.suppress_print = true;
-        // engine2.suppress_print = true;
+        engine2.add_softnodes(&softnodes).unwrap();
+        engine2.add_hardnodes(&hardnodes).unwrap();
+        engine2.suppress_print = true;
+        let (mut stm, mut nstm) = (&mut engine1, &mut engine2);
+        stm.use_nnue = false;
+        nstm.use_nnue = false;
+        stm.use_nnue = true;
+        nstm.use_nnue = true;
 
         'aaaaa: loop {
             let mut seen_games = 0;
@@ -184,40 +210,43 @@ impl SelfGen {
                 board = Self::get_opening(&shar.open_list, uho_idx);
             }
             // eprintln!("{}", board);
-            engine1.new_game();
-            // engine2.new_game();
+            stm.new_game();
+            nstm.new_game();
             let mut game = Game::new(board.clone(), uho_idx);
 
-            engine1.set_board(board.clone());
-            // engine2.set_board(board);
+            stm.set_board(board.clone());
+            nstm.set_board(board.clone());
             // init random
-            for _ in 0..6 + next(&mut seed) % 2 {
+            for _ in 0..8 + next(&mut seed) % 2 {
                 let mut move_list = DefaultMoveList::new();
-                engine1.ensure_movegen();
-                // engine2.ensure_movegen();
-                engine1
-                    .get_movegen()
+                stm.ensure_movegen();
+                nstm.ensure_movegen();
+                stm.get_movegen()
                     .unwrap()
-                    .generate_moves(engine1.get_board(), &mut move_list);
+                    .generate_moves(stm.get_board(), &mut move_list);
                 // in case of accidental mate
-                if engine1.game_outcome() != -1 {
+                if stm.game_outcome() != -1 {
                     continue 'aaaaa;
                 }
 
                 let idx = next(&mut seed) as usize % move_list.len();
                 let mov = move_list[idx];
 
-                match catch_unwind(AssertUnwindSafe(|| engine1.make_move(mov))) {
-                    Err(_) => continue 'aaaaa,
-                    Ok(_) => (),
-                };
+                // maybe tt move illegal or smth? Try a re-search?
+                stm.ensure_movegen();
+                if !is_legal(stm.get_movegen().unwrap(), stm.get_board(), mov) {
+                    // just in case it's something truly strange so we don't permastall thread
+                    // eprintln!("triggered illegal fail");
+                    continue 'aaaaa;
+                }
+                stm.make_move(mov);
+                nstm.make_move(mov);
                 game.add_ms(mov, 0);
+                mem::swap(&mut stm, &mut nstm);
                 // engine2.make_move(mov);
             }
-            engine1.add_softnodes(&softnodes).unwrap();
-            engine1.add_hardnodes(&hardnodes).unwrap();
-            let _ = engine1.search();
-            let probcut = engine1.statis.best_score();
+            let _ = stm.search();
+            let probcut = stm.statis.best_score();
             if probcut.abs() > 2500 {
                 continue 'aaaaa;
             }
@@ -226,51 +255,54 @@ impl SelfGen {
             let mut best_move = Move::null();
             // let mut max_loop = 5;
             let outcome = loop {
-                engine1.ensure_movegen();
-                let outcome = engine1.game_outcome();
+                stm.ensure_movegen();
+                let outcome = stm.game_outcome();
                 if outcome != -1 {
                     break outcome;
                 }
-                let outcome = game.should_draw_win(&adj_draw, &adj_win);
+                let outcome = game.should_adjudicate(&adj_draw);
                 if outcome != -1 {
+                    DRAW_ADJS.fetch_add(1, Relaxed);
+                    break outcome;
+                }
+                let outcome = game.should_win(&adj_win);
+                if outcome != -1 {
+                    WIN_ADJS.fetch_add(1, Relaxed);
                     break outcome;
                 }
 
-                engine1.add_softnodes(&softnodes).unwrap();
-                engine1.add_hardnodes(&hardnodes).unwrap();
-                let _ = engine1.search();
+                let _ = stm.search();
+                // let mut mov = engine1.search();
+                // let mut score = engine1.statis.best_score();
+                let &(mut mov, mut score) = stm
+                    .movescores
+                    .iter()
+                    .reduce(|acc, ms| if ms.1 > acc.1 { ms } else { acc })
+                    .unwrap();
 
                 // not clear why this happens
                 // just gonna try and do a re-search, see what happens
-                if engine1.movescores.size() == 0 {
-                    engine1.add_softnodes(&softnodes).unwrap();
-                    engine1.add_hardnodes(&hardnodes).unwrap();
-                    let mov = engine1.search();
-                    eprintln!(
-                        "found move {} at score {}",
-                        mov,
-                        engine1.statis.best_score()
-                    );
-                    eprintln!("{}", engine1.get_board());
-                    eprintln!("Player: {:?}", engine1.get_board().player);
-                    eprintln!("White castle: {}", engine1.get_board().white_castle);
-                    eprintln!("Black castle: {}", engine1.get_board().black_castle);
-                    eprintln!("En passant square: \n{}", engine1.get_board().enp_square);
+                if stm.movescores.size() == 0 {
+                    let mov = stm.search();
+                    eprintln!("found move {} at score {}", mov, stm.statis.best_score());
+                    eprintln!("{}", stm.get_board());
+                    eprintln!("Player: {:?}", stm.get_board().player);
+                    eprintln!("White castle: {}", stm.get_board().white_castle);
+                    eprintln!("Black castle: {}", stm.get_board().black_castle);
+                    eprintln!("En passant square: \n{}", stm.get_board().enp_square);
 
-                    if engine1.movescores.size() == 0 {
+                    if stm.movescores.size() == 0 {
                         eprintln!("triggered size fail");
                         let mut move_list = DefaultMoveList::new();
-                        engine1.ensure_movegen();
+                        stm.ensure_movegen();
                         // engine2.ensure_movegen();
-                        engine1
-                            .get_movegen()
+                        stm.get_movegen()
                             .unwrap()
-                            .generate_moves(engine1.get_board(), &mut move_list);
+                            .generate_moves(stm.get_board(), &mut move_list);
                         eprintln!("{}", &move_list);
                         continue 'aaaaa;
                     }
                 }
-                // remain_plies -= 1;
                 // so I read on stockfish discord that a few random moves every now and then is good
                 // for training. However, I suspect that this fails horribly for me because it's
                 // possible that like the top 1 move is +5, and then everything else is -5 and so
@@ -290,67 +322,75 @@ impl SelfGen {
                 // to actually do this random deviation I need to search with multipv, but that shreds
                 // per-move efficiency so I'm a bit worried that the results for my moves will be bad
 
-                // engine1.movescores.sort_by_key(|e| -e.1);
-                // let base = engine1.movescores[0].1;
-                // let (mov, score) = if remain_plies == 0 {
-                //     let last = engine1
-                //         .movescores
-                //         .partition_point(|e| e.1 + 15 > base)
-                //         .max(1)
-                //         .min(5);
-                //     let idx = (next(&mut seed) as usize % last).min(engine1.movescores.size() - 1);
-                //     remain_plies = 2 + next(&mut seed) % 3;
-                //     engine1.movescores[idx]
-                // } else {
-                //     engine1.movescores[0]
-                // };
-                let &(mov, score) = engine1
-                    .movescores
-                    .iter()
-                    .reduce(|acc, ms| if ms.1 > acc.1 { ms } else { acc })
-                    .unwrap();
+                const DO_BLUNDER: bool = true;
+                remain_plies -= 1;
+                if DO_BLUNDER && remain_plies <= 0
+                //.
+                // && score.abs() < 550
+                //.
+                {
+                    // remain_plies = 3 + next(&mut seed) % 4;
+                    remain_plies = 5;
+                    let mut quiet = stm.topn_quiet(10);
+                    if quiet.is_none() {
+                        // maybe we got unlucky, try again
+                        quiet = stm.topn_quiet(10);
+                    }
+
+                    match quiet {
+                        None => {
+                            BLUNDER_FAIL.fetch_add(1, Relaxed);
+                            ()
+                        }
+                        Some(s) => {
+                            stm.set_search_only(s);
+                            stm.add_softnodes(&softnodes).unwrap();
+                            stm.add_hardnodes(&hardnodes).unwrap();
+                            let _ = stm.search();
+                            stm.clear_search_only();
+                            let (bmov, bscore) = *stm
+                                .movescores
+                                .iter()
+                                .reduce(|acc, ms| if ms.1 > acc.1 { ms } else { acc })
+                                .unwrap();
+                            // let bmov = engine1.search();
+                            // let bscore = engine1.statis.best_score();
+                            if bscore + 350 >= score {
+                                mov = bmov;
+                                score = bscore;
+                                BLUNDER_SUCC.fetch_add(1, Relaxed);
+                            } else {
+                                BLUNDER_FAIL.fetch_add(1, Relaxed);
+                            }
+                        }
+                    }
+                }
 
                 // maybe tt move illegal or smth? Try a re-search?
-                engine1.ensure_movegen();
-                if !is_legal(engine1.get_movegen().unwrap(), engine1.get_board(), mov) {
-                    // max_loop -= 1;
+                stm.ensure_movegen();
+                if !is_legal(stm.get_movegen().unwrap(), stm.get_board(), mov) {
                     // just in case it's something truly strange so we don't permastall thread
                     // eprintln!("triggered illegal fail");
-                    // eprintln!(
-                    //     "tt? {}",
-                    //     engine1
-                    //         .tt
-                    //         .get(engine1.get_board().hash)
-                    //         .is_some_and(|e| e.best_move == mov)
-                    // );
-                    // if max_loop == 0 {
                     continue 'aaaaa;
-                    // }
-                    // continue;
                 }
                 best_move = mov;
                 best_score = score;
                 {
                     let mut move_list = DefaultMoveList::new();
-                    engine1.ensure_movegen();
+                    stm.ensure_movegen();
                     // engine2.ensure_movegen();
-                    engine1
-                        .get_movegen()
+                    stm.get_movegen()
                         .unwrap()
-                        .generate_moves(engine1.get_board(), &mut move_list);
+                        .generate_moves(stm.get_board(), &mut move_list);
                     if !move_list.contains(mov) {
                         eprintln!("triggered containment fail");
                         continue 'aaaaa;
                     }
                 }
-                match catch_unwind(AssertUnwindSafe(|| engine1.make_move(mov))) {
-                    Err(_) => {
-                        eprintln!("{}:{}, yeah.", file!(), line!());
-                        continue 'aaaaa;
-                    }
-                    Ok(_) => (),
-                };
-                game.add_ms(best_move, best_score);
+                stm.make_move(mov);
+                nstm.make_move(mov);
+                game.add_ms(best_move, best_score as i16);
+                mem::swap(&mut stm, &mut nstm);
             };
 
             game.set_winner(outcome as u8);

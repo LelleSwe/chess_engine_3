@@ -112,8 +112,8 @@ mod __ {
         let line = format!("{}", engine.pv_table);
         println!("{}", engine.pv_table);
         let poss = [
-            "h1g1 h3g3 g1h1 g3h3 h1g1 h3g3 g1h1 g3h3",
-            "h1g1 h3g3 g1h1 g3h3",
+            "pv h1g1 h3g3 g1h1 g3h3 h1g1 h3g3 g1h1 g3h3",
+            "pv h1g1 h3g3 g1h1 g3h3",
         ];
         assert!(poss.contains(&line.as_str()));
         // assert_eq!("123", )

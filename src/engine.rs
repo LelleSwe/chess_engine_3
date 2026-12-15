@@ -1,16 +1,16 @@
-use core::mem::size_of;
-use std::collections::HashMap;
+use core::{iter::Iterator, mem::size_of};
+use std::{collections::HashMap, random::random};
 
 use crate::{
     arrayvec::ArrayVec,
     bitboard::Bitboard,
     board::{Board, Player},
     eval::eval,
-    move_ordering::{HistoryData, KillerData},
+    move_ordering::{HistoryData, MultiList},
     movegen::MoveGen,
     moves::{DefaultMoveList, Move, MoveList},
     nnue::{CONST_NNUE, Column, NNUE},
-    search::{MAX_PLIES, PVTable, SearchData, USE_NNUE},
+    search::{PVTable, SDIDXOFFSET, SearchData, SearchNode, USE_NNUE},
     timestat::TimeStat,
     transtable::{TTEntry, TranspositionTable},
     zobrist::{IdHash, Zobrist},
@@ -33,9 +33,11 @@ pub struct Engine {
     pub movescores: ArrayVec<(Move, i16), 256>,
     pub init_board: Board,
     pub suppress_print: bool,
+    pub search_only: Option<Move>,
 
     pub nnue: &'static NNUE,
     accums: (Column, Column),
+    pub use_nnue: bool,
 }
 
 impl Engine {
@@ -44,19 +46,14 @@ impl Engine {
         let board = Board::default();
         let (stm, nstm) = NNUE::from_board(&board);
         let accums = nnue.compute_in(&stm, &nstm);
-        let mg = Some(MoveGen::new(&board));
         let suppress_print = if cfg!(test) { true } else { false };
-        Engine {
-            boards: vec![board],
+        let mut ret = Engine {
+            boards: Vec::new(),
             moves: Vec::new(),
-            movegens: vec![mg],
+            movegens: Vec::new(),
             ply_count: 0,
             statis: TimeStat::new(),
-            search: SearchData {
-                hh: HistoryData::new(),
-                kl: KillerData::new(),
-                imp: [0; MAX_PLIES],
-            },
+            search: SearchData::new(),
             // tt size is default set in uci, as well as spinner setoption Hash
             tt: TranspositionTable::new(1 << 16),
             repeat: HashMap::with_hasher(IdHash::new()),
@@ -66,9 +63,13 @@ impl Engine {
             movescores: ArrayVec::new(),
             init_board: Board::default(),
             suppress_print: suppress_print,
+            search_only: None,
             nnue: nnue,
             accums: accums,
-        }
+            use_nnue: USE_NNUE,
+        };
+        ret.set_board(Board::default());
+        ret
     }
 
     pub fn clear(&mut self) {
@@ -91,24 +92,28 @@ impl Engine {
         self.movegens.push(None);
 
         self.init_board = board;
+        self.search.stack = vec![SearchNode::default(); 1 + SDIDXOFFSET];
     }
 
     pub fn make_move(&mut self, mov: Move) {
         let mut board = self.boards[self.ply_count].clone();
 
+        self.moves.push(mov);
+        // not sure if this is best approach tbh
+        // fuck it if it works
+        self.search.stack.push(SearchNode::new(&board, mov));
         if mov == Move::null() {
             board.make_null();
         } else {
             board.make_move(mov);
         }
-        self.moves.push(mov);
 
         self.repeat
             .entry(board.hash)
             .and_modify(|e| *e += 1)
             .or_insert(1);
 
-        if USE_NNUE {
+        if self.use_nnue {
             self.nnue.accum_update(
                 &mut self.accums.0,
                 &mut self.accums.1,
@@ -119,6 +124,7 @@ impl Engine {
         self.movegens.push(None);
         self.ply_count += 1;
         self.statis.increment_nodes();
+
         self.boards.push(board);
 
         if self.repeat.len() > 1000 {
@@ -130,7 +136,7 @@ impl Engine {
         self.moves.pop();
         let board = self.boards.pop().unwrap();
 
-        if USE_NNUE {
+        if self.use_nnue {
             self.nnue.accum_update(
                 &mut self.accums.0,
                 &mut self.accums.1,
@@ -146,6 +152,7 @@ impl Engine {
         }
         self.movegens.pop();
         self.ply_count -= 1;
+        self.search.stack.pop();
     }
 
     pub fn ensure_movegen(&mut self) {
@@ -253,7 +260,7 @@ impl Engine {
     pub fn new_game(&mut self) {
         self.clear();
         self.tt.clear();
-        self.search.hh.clear();
+        self.search = SearchData::new();
     }
 
     pub fn make_random(&mut self) {
@@ -288,7 +295,7 @@ impl Engine {
 
     pub fn neval(&self) -> i32 {
         let (stm, nstm) = self.get_accums();
-        if USE_NNUE {
+        if self.use_nnue {
             self.nnue.compute_out(stm, nstm)
         } else {
             self.nnue.eval(self.get_board())
@@ -384,5 +391,31 @@ impl Engine {
 
     pub fn pv_table(&self) -> &PVTable {
         &self.pv_table
+    }
+
+    pub fn topn_quiet(&mut self, n: usize) -> Option<Move> {
+        let mut mp = MultiList::new(None);
+        self.ensure_movegen();
+        mp.generate_quiets(
+            self.get_movegen().unwrap(),
+            self.get_board(),
+            &self.search,
+            0,
+        );
+        let idx: usize = random(..);
+        let idx = idx % (5 + mp.quiets.size().min(n - 2));
+        let idx = idx.min(mp.quiets.size().min(n - 2));
+        // eprintln!("?? idx {} size {}", idx, mp.quiets.size());
+        let ret = mp.quiets().skip(1 + idx).next();
+        // eprintln!("{}", ret.unwrap_or(Move::null()));
+        ret
+        // mp.quiets().skip(10).next()
+    }
+
+    pub fn set_search_only(&mut self, mov: Move) {
+        self.search_only = Some(mov);
+    }
+    pub fn clear_search_only(&mut self) {
+        self.search_only = None
     }
 }

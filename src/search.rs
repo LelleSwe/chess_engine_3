@@ -2,11 +2,13 @@ use core::{
     clone::Clone,
     fmt::{Display, Write},
     iter::Iterator,
+    ops::{Index, IndexMut},
 };
 
 use crate::{
     arrayvec::ArrayVec,
     bitboard::Bitboard,
+    board::{Board, Piece, Player},
     engine::Engine,
     eval::eval,
     move_ordering::{HistoryData, KillerData, MultiList},
@@ -21,8 +23,22 @@ pub const CHECKMATE: i32 = -32_000;
 pub const MAX_PLIES: usize = 1024;
 pub struct SearchData {
     pub hh: HistoryData,
-    pub kl: KillerData,
-    pub imp: [i32; MAX_PLIES],
+    pub stack: Vec<SearchNode>,
+}
+
+#[derive(Debug, Clone)]
+pub struct SearchNode {
+    pub mov: Move,
+    pub piece: Piece,
+    pub stm: Player,
+    pub killer: KillerData,
+    pub improve: i32,
+    // int[to][pc], no?
+    // wonder if adding one for null piece (for nmp)
+    // is good idea. No clue! Let's try it
+    // pub conthist: [[i32; 64]; 7],
+    // wonder if this actually saves any compute. Slow stuff regardless
+    pub conthistidx: usize,
 }
 
 impl Engine {
@@ -48,7 +64,7 @@ impl Engine {
 
         let mut depth = self.statis.search_depth.unwrap_or(1) as i32;
         let mut best_move = Move::null();
-        let mut best_mate = 0;
+        let mut best_mate = -CHECKMATE;
         self.statis.should_search = true;
         'do_search: while !self.statis.soft_deadline_passed()
             && !self.statis.passed_depth(depth as i64)
@@ -142,11 +158,12 @@ impl Engine {
 
             // if we already found mate then no need to continue
             if Self::is_mating_score(inner_score) {
-                if inner_score == best_mate {
+                if inner_score >= best_mate {
                     break;
                 } else {
-                    best_mate = inner_score
+                    best_mate = inner_score;
                 }
+                // break;
             }
 
             // in some cases we can fully exhaust the search space, and need to break anyway
@@ -169,8 +186,8 @@ impl Engine {
         let mut scores = self.movescores.iter().map(|e| e.1).collect::<Vec<_>>();
         scores.sort_by_key(|e| -e);
         // pretty_print_list(&scores);
-        #[cfg(not(test))]
-        self.statis.clear();
+        // #[cfg(not(test))]
+        self.statis.clear_stats();
         best_move
     }
 
@@ -193,7 +210,7 @@ impl Engine {
         let mut best_score = if in_check {
             CHECKMATE
         } else {
-            if USE_NNUE {
+            if self.use_nnue {
                 self.neval()
             } else {
                 eval(self.get_movegen().unwrap(), self.get_board())
@@ -241,8 +258,7 @@ impl Engine {
         while let Some(mov) = move_list.next(
             self.get_board(),
             self.get_movegen().unwrap(),
-            &self.search.hh,
-            &self.search.kl,
+            &self.search,
             plies,
         ) {
             self.make_move(mov);
@@ -293,8 +309,6 @@ impl Engine {
             eprintln!("info string {}:{}", file!(), line!());
             return Ok(alpha);
         }
-        // this fucks with aspiration windows for some reason
-        // maybe tt early return or smth?
         if PV {
             self.pv_table.set_plies(plies);
         }
@@ -311,6 +325,7 @@ impl Engine {
             return Ok(alpha);
         }
 
+        // self.search[plies + 1].killer.clear();
         let in_check = MoveGen::in_check(self.get_board());
         if in_check {
             depth += 1;
@@ -357,15 +372,15 @@ impl Engine {
         }
 
         // let static_eval = eval(self.get_movegen().unwrap(), self.get_board());
-        let static_eval = if USE_NNUE {
+        let static_eval = if self.use_nnue {
             self.neval()
         } else {
             eval(self.get_movegen().unwrap(), self.get_board())
         };
 
-        self.search.imp[plies] = static_eval;
+        self.search[plies].improve = static_eval;
         let improving = if plies >= 2 {
-            static_eval - self.search.imp[plies - 2] > 0
+            static_eval - self.search[plies - 2].improve > 0
         } else {
             false
         };
@@ -419,11 +434,16 @@ impl Engine {
         while let Some(mov) = move_list.next(
             self.get_board(),
             self.get_movegen().unwrap(),
-            &self.search.hh,
-            &self.search.kl,
+            &self.search,
             plies,
         ) {
+            // multipv
             if ROOT && self.pv_table.multi_startswith(mov) {
+                continue;
+            }
+            // so we can intentionally blunder in datagen
+            // thanks shah
+            if ROOT && self.search_only.is_some_and(|e| mov != e) {
                 continue;
             }
             // try some futility, see what happens
@@ -431,8 +451,7 @@ impl Engine {
                 && move_count > 1
                 && !in_check
                 && depth <= 5
-                && !Self::is_mating_score(best_score)
-                && !Self::gets_mated_score(best_score)
+                && !Self::is_anymate(best_score)
                 && self.get_board().is_quiet(mov)
             {
                 let fp_margin = 300 + 150 * depth;
@@ -443,8 +462,7 @@ impl Engine {
             // lmp
             if !ROOT
                 && !in_check
-                && !Self::gets_mated_score(best_score)
-                && !Self::is_mating_score(best_score)
+                && !Self::is_anymate(best_score)
                 && move_count >= (4 + depth * depth) / (2 - improving as i32)
                 && self.get_board().is_quiet(mov)
             {
@@ -548,14 +566,49 @@ impl Engine {
                 // so we check per move now too
                 // okay nevermind 0 elo diff whatever
                 if move_list.is_quiet() || self.get_board().is_quiet(mov) {
-                    self.search.kl.write(mov, plies);
-                    // ciekce in discord said depth^2 was ass so we're trying his idea instead
+                    self.search[plies].killer.write(mov);
+                    // ciekce in ep discord said depth^2 was ass so we're trying his idea instead
                     // okay linear was like +16 over quadratic we ball
-                    let bonus = (300 * depth - 300).min(2500);
-                    self.search.hh.update(mov, self.get_board().player, bonus);
+                    let main_bonus = (300 * depth - 300).min(2500);
+                    self.search
+                        .hh
+                        .update_main(mov, self.get_board().player, main_bonus);
 
+                    // conthist
+                    let cont_bonus = (250 * depth - 100).min(2500);
+                    let stm = bool::from(self.get_board().player) as usize;
+                    if plies >= 1
+                        // && self.search[plies - 2].piece != Piece::NoPiece
+                        && self.search[plies - 1].piece != Piece::NoPiece
+                        && self.search[plies].piece != Piece::NoPiece
+                    {
+                        let pc = self.get_board().get_piece(Bitboard::from(mov.from_sq())) as usize;
+                        let base =
+                            &mut self.search.cont_get_mut(plies - 1)[stm][pc][mov.to_sq() as usize];
+                        *base = HistoryData::clamp(*base as i16, cont_bonus as i16) as i32;
+                        // let base =
+                        //     &mut self.search.cont_get_mut(plies - 2)[stm][pc][mov.to_sq() as usize];
+                        // *base = HistoryData::clamp(*base as i16, cont_bonus as i16) as i32;
+                    }
+
+                    // penalise old moves
                     for mov in move_list.quiets().take(move_list.qui_idx) {
-                        self.search.hh.update(mov, self.get_board().player, -bonus);
+                        let pc = self.get_board().get_piece(Bitboard::from(mov.from_sq())) as usize;
+                        self.search
+                            .hh
+                            .update_main(mov, self.get_board().player, -main_bonus);
+                        if plies >= 1
+                            // && self.search[plies - 2].piece != Piece::NoPiece
+                            && self.search[plies - 1].piece != Piece::NoPiece
+                            && self.search[plies].piece != Piece::NoPiece
+                        {
+                            let base = &mut self.search.cont_get_mut(plies - 1)[stm][pc]
+                                [mov.to_sq() as usize];
+                            *base = HistoryData::clamp(*base as i16, -cont_bonus as i16) as i32;
+                            // let base = &mut self.search.cont_get_mut(plies - 2)[stm][pc]
+                            //     [mov.to_sq() as usize];
+                            // *base = HistoryData::clamp(*base as i16, -cont_bonus as i16) as i32;
+                        }
                     }
                 }
                 if !ROOT {
@@ -739,5 +792,74 @@ impl Display for PVTable {
             }
         }
         Ok(())
+    }
+}
+
+impl Default for SearchNode {
+    fn default() -> Self {
+        Self {
+            stm: Player::White,
+            mov: Move::null(),
+            piece: Piece::NoPiece,
+            killer: KillerData::new(),
+            improve: 0,
+            conthistidx: 0, // conthist: [[0; 64]; 7],
+        }
+    }
+}
+
+impl SearchNode {
+    pub fn new(board: &Board, mov: Move) -> Self {
+        let stm = bool::from(board.player) as usize;
+        let to = mov.to_sq() as usize;
+        // what do on null move?
+        let piece = if mov.is_null() {
+            Piece::NoPiece
+        } else {
+            board.get_piece(Bitboard::from(mov.from_sq()))
+        };
+        let pc = piece as usize;
+
+        Self {
+            stm: board.player,
+            mov: mov,
+            piece: piece,
+            killer: KillerData::new(),
+            improve: 0,
+            conthistidx: (stm * 7 * 64) + (pc * 64) + to,
+        }
+    }
+}
+
+impl SearchData {
+    pub fn new() -> Self {
+        Self {
+            hh: HistoryData::new(),
+            stack: vec![SearchNode::default(); SDIDXOFFSET + 1],
+        }
+    }
+
+    pub fn cont_get(&self, plies: usize) -> &[[[i32; 64]; 7]; 2] {
+        let entry = &self[plies];
+        &self.hh.conthist[entry.conthistidx]
+    }
+    pub fn cont_get_mut(&mut self, plies: usize) -> &mut [[[i32; 64]; 7]; 2] {
+        let entry = &self[plies];
+        &mut self.hh.conthist[entry.conthistidx]
+    }
+}
+
+pub const SDIDXOFFSET: usize = 1;
+// observe:
+// hacky stuff!
+impl Index<usize> for SearchData {
+    type Output = SearchNode;
+    fn index(&self, index: usize) -> &Self::Output {
+        &self.stack[index + SDIDXOFFSET]
+    }
+}
+impl IndexMut<usize> for SearchData {
+    fn index_mut(&mut self, index: usize) -> &mut Self::Output {
+        &mut self.stack[index + SDIDXOFFSET]
     }
 }

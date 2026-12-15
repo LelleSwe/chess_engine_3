@@ -283,6 +283,19 @@ impl TimeStat {
         *self = Self::new();
     }
 
+    pub fn clear_stats(&mut self) {
+        self.total_nodes = 0;
+        self.nodes_since_last = 0;
+        self.best_move = Move::null();
+        self.seldepth = 0;
+        self.should_search = true;
+        self.nps = 0;
+        self.depth = 0;
+        self.soft_deadline = None;
+        self.hard_deadline = None;
+        self.search_depth = None;
+    }
+
     pub fn best_score(&self) -> i32 {
         self.best_score
     }

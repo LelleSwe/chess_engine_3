@@ -50,13 +50,18 @@ impl Display for Move {
         let to = self.to_sq();
 
         let prom = self.promotion().format_short();
-        f.write_str(&format!("{}{}{}", from, to, prom).to_lowercase())
+        from.write_str_lower(f)?;
+        to.write_str_lower(f)?;
+        write!(f, "{}", prom)
     }
 }
 
 impl From<&str> for Move {
     fn from(value: &str) -> Self {
         assert!(value.len() >= 4);
+        if value == "0000" {
+            return Move::null();
+        }
         let value = value.to_lowercase();
         let mut it = value.chars();
         let ffile = it.next().unwrap();

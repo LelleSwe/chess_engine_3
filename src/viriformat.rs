@@ -1,7 +1,7 @@
 use core::clone::Clone;
 use core::cmp::Ord;
 use core::convert::From;
-use core::fmt::Display;
+use core::fmt::{self, Display, Write};
 use core::iter::from_fn;
 use core::{error::Error, iter::Iterator};
 use std::collections::HashSet;
@@ -375,11 +375,15 @@ impl Game {
                     count = 0;
                 }
                 if count >= successive {
-                    let white = self.init.player == Player::White;
-                    if white && self.movescores.len() % 2 == 0 {
-                        return 2;
+                    let ordered = if self.init.player == Player::White {
+                        2
                     } else {
-                        return 0;
+                        0
+                    };
+                    if self.movescores.len() % 2 == 0 {
+                        return ordered;
+                    } else {
+                        return 2 - ordered;
                     }
                 }
             }
@@ -397,6 +401,22 @@ impl Game {
             ret = self.should_win(adj_win);
         }
         ret
+    }
+}
+
+impl Display for Game {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.init.to_fen(f)?;
+        f.write_char(' ')?;
+
+        for (i, &(mv, _)) in self.movescores.iter().enumerate() {
+            if i != self.movescores.len() - 1 {
+                write!(f, "{} ", mv)?;
+            } else {
+                write!(f, "{}", mv)?;
+            }
+        }
+        Ok(())
     }
 }
 
@@ -457,7 +477,7 @@ pub fn test_simple_format() {
 }
 
 const MAX_SCORE: i32 = 5_000;
-const BUCKET_RANGE: i32 = 200;
+const BUCKET_RANGE: i32 = 100;
 const BUCKETS: usize = ((2 * MAX_SCORE) / BUCKET_RANGE) as usize + 1;
 pub struct VFStat {
     file: Vec<u8>,
@@ -472,8 +492,10 @@ pub struct VFStat {
     losses: u64,
     games: u64,
     score_dist: [usize; BUCKETS],
+    score_over_game: Vec<Vec<i16>>,
 }
 
+const PRINT_GAMES: bool = true;
 impl VFStat {
     pub fn new(path: &str) -> Self {
         Self {
@@ -485,10 +507,12 @@ impl VFStat {
             losses: 0,
             games: 0,
             score_dist: [0; BUCKETS],
+            score_over_game: Vec::new(),
         }
     }
 
     pub fn collect(&mut self, stream: impl Iterator<Item = (i16, u8, bool, Zobrist)>) {
+        let mut pulled_games = 0;
         for (score, wdl, newgame, hash) in stream {
             match wdl {
                 0 => self.losses += 1,
@@ -504,8 +528,16 @@ impl VFStat {
 
             if newgame {
                 self.games += 1;
+                pulled_games += 1;
+                if pulled_games < 10 {
+                    self.score_over_game.push(Vec::new());
+                }
             }
 
+            if pulled_games < 10 {
+                let idx = self.score_over_game.len() - 1;
+                self.score_over_game[idx].push(score as i16);
+            }
             let score = (score as i32).clamp(-MAX_SCORE, MAX_SCORE) + MAX_SCORE;
             self.score_dist[(score / BUCKET_RANGE) as usize] += 1;
         }
@@ -519,6 +551,7 @@ impl VFStat {
         let mut board = Board::get_empty();
         let mut wtf = None;
         let mut idx = 0;
+        let mut pulled_games = 0;
 
         let mut start = Instant::now();
 
@@ -540,6 +573,9 @@ impl VFStat {
                     Ok(s) => s,
                     Err(_) => return None,
                 };
+                if PRINT_GAMES && pulled_games < 10 {
+                    println!("{}", game);
+                }
                 streamer = &streamer[adv..];
                 current = Some(game);
                 let g = current.as_ref().unwrap();
@@ -560,6 +596,7 @@ impl VFStat {
                     wtf = None;
                     current = None;
                     idx = 0;
+                    pulled_games += 1;
                 }
                 return Some((score, outcome, false, board.hash));
             }
@@ -598,6 +635,12 @@ impl VFStat {
             -MAX_SCORE, MAX_SCORE, BUCKET_RANGE
         );
         pretty_print_list(&self.score_dist);
+        if PRINT_GAMES {
+            println!("first 10 games+scores:");
+            for scorelist in &self.score_over_game {
+                pretty_print_list(scorelist);
+            }
+        }
     }
 }
 

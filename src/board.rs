@@ -1,3 +1,6 @@
+use core::convert::Into;
+use core::fmt;
+use std::fmt::Write;
 use std::{
     fmt::Display,
     hash::Hash,
@@ -124,12 +127,12 @@ impl Piece {
     pub fn format_short(&self) -> &'static str {
         match self {
             Self::NoPiece => "",
-            Self::Pawn => "P",
-            Self::Knight => "N",
-            Self::Bishop => "B",
-            Self::Rook => "R",
-            Self::Queen => "Q",
-            Self::King => "K",
+            Self::Pawn => "p",
+            Self::Knight => "n",
+            Self::Bishop => "b",
+            Self::Rook => "r",
+            Self::Queen => "q",
+            Self::King => "k",
         }
     }
 }
@@ -278,6 +281,25 @@ impl Square {
 
     pub fn to_bb(&self) -> Bitboard {
         Bitboard::from(*self)
+    }
+
+    pub fn write_str_lower(&self, buf: &mut impl Write) -> Result<(), fmt::Error> {
+        let rank: u8 = u8::from(*self) / 8;
+        let file: u8 = u8::from(*self) % 8;
+
+        let rstr = match file {
+            0 => "a",
+            1 => "b",
+            2 => "c",
+            3 => "d",
+            4 => "e",
+            5 => "f",
+            6 => "g",
+            7 => "h",
+            _ => panic!("Invalid rank"),
+        };
+        write!(buf, "{}{}", rstr, rank + 1)?;
+        Ok(())
     }
 }
 
@@ -724,6 +746,79 @@ impl Board {
 
         board.regen_hash();
         board
+    }
+
+    pub fn to_fen(&self, buf: &mut impl Write) -> Result<(), fmt::Error> {
+        use Piece::*;
+        let mut hole_len = 0;
+        for i in 0..64 {
+            if i % 8 == 0 && i != 0 {
+                if hole_len > 0 {
+                    write!(buf, "{}", hole_len)?;
+                    hole_len = 0;
+                }
+                buf.write_char('/')?;
+            }
+            let bb = Bitboard::from(Square::from(i)).swap_bytes();
+            let is_white: bool = (self.white_combined & bb).into();
+            let col_mask = !(32 * is_white as u8);
+            let pc = self.get_piece(bb);
+            let fmtpc = match pc {
+                Pawn => 'p',
+                Knight => 'n',
+                Bishop => 'b',
+                Rook => 'r',
+                Queen => 'q',
+                King => 'k',
+                NoPiece => {
+                    hole_len += 1;
+                    continue;
+                }
+            };
+            if hole_len > 0 {
+                write!(buf, "{}", hole_len)?;
+                hole_len = 0;
+            }
+            write!(buf, "{}", (fmtpc as u8 & col_mask) as char)?;
+        }
+
+        if self.player == Player::White {
+            buf.write_str(" w ")?;
+        } else {
+            buf.write_str(" b ")?;
+        }
+
+        let castles = [
+            (self.white_castle.has_short(), 'K'),
+            (self.white_castle.has_long(), 'Q'),
+            (self.black_castle.has_short(), 'k'),
+            (self.black_castle.has_long(), 'q'),
+        ];
+        let mut has_castle = false;
+        for (can, wr) in castles {
+            if can {
+                write!(buf, "{}", wr)?;
+                has_castle = true;
+            }
+        }
+        if !has_castle {
+            buf.write_str("-")?;
+        }
+        buf.write_char(' ')?;
+
+        if self.enp_square.0 != 0 {
+            let sq = self.enp_square.to_sq();
+            sq.write_str_lower(buf)?;
+        } else {
+            buf.write_char('-')?;
+        }
+        buf.write_char(' ')?;
+
+        write!(buf, "{} ", self.move50)?;
+
+        write!(buf, "{}", self.fmove)?;
+
+        Ok(())
     }
 
     pub fn get_rooks<const OPPONENT: bool>(&self) -> Bitboard {
