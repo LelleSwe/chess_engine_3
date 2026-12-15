@@ -377,6 +377,12 @@ impl Engine {
         } else {
             eval(self.get_movegen().unwrap(), self.get_board())
         };
+        let stat_tt_adj = self
+            .tt
+            .get(self.get_board().hash)
+            .map(|e| e.get_scoretype().0)
+            .filter(|&e| !Self::is_anymate(e))
+            .unwrap_or(static_eval);
 
         self.search[plies].improve = static_eval;
         let improving = if plies >= 2 {
@@ -388,8 +394,8 @@ impl Engine {
         let rfp_margin = 150 * (depth - improving as i32);
         // nmp didn't seem work, so let's try rfp instead
         // update that shit worked, +64 elo
-        if !PV && !in_check && static_eval >= beta + rfp_margin {
-            return Ok(static_eval);
+        if !PV && !in_check && stat_tt_adj >= beta + rfp_margin {
+            return Ok(stat_tt_adj);
         }
 
         // nmp
@@ -471,7 +477,7 @@ impl Engine {
             // pvs see
             // I think the move_count condition is unusual, but was measurable speedup
             // early moves are likely fine since I good-bad capture sort already anyway
-            if depth < 6 && move_count > 3 {
+            if !ROOT && depth < 6 && move_count > 3 {
                 let w = -50 * depth;
                 if !MoveGen::see_threshold(self.get_board(), move_list.wb_pin, mov, w) {
                     continue;
