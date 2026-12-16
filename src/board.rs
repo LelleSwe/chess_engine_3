@@ -7,6 +7,7 @@ use std::{
     ops::{BitAnd, BitOr, Not},
 };
 
+use crate::moves::DefaultMoveList;
 use crate::{bitboard::*, moves::Move, zobrist::Zobrist};
 
 pub const RANKS: [Bitboard; 8] = {
@@ -753,10 +754,10 @@ impl Board {
         let mut hole_len = 0;
         for i in 0..64 {
             if i % 8 == 0 && i != 0 {
-                if hole_len > 0 {
-                    write!(buf, "{}", hole_len)?;
-                    hole_len = 0;
-                }
+                // if hole_len > 0 {
+                //     write!(buf, "{}", hole_len)?;
+                //     hole_len = 0;
+                // }
                 buf.write_char('/')?;
             }
             let bb = Bitboard::from(Square::from(i)).swap_bytes();
@@ -772,14 +773,16 @@ impl Board {
                 King => 'k',
                 NoPiece => {
                     hole_len += 1;
-                    continue;
+                    '\0'
                 }
             };
-            if hole_len > 0 {
+            if hole_len > 0 && (fmtpc != '\0' || i % 8 == 7) {
                 write!(buf, "{}", hole_len)?;
                 hole_len = 0;
             }
-            write!(buf, "{}", (fmtpc as u8 & col_mask) as char)?;
+            if fmtpc != '\0' {
+                write!(buf, "{}", (fmtpc as u8 & col_mask) as char)?;
+            }
         }
 
         if self.player == Player::White {
@@ -1031,4 +1034,10 @@ impl Hash for Board {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
         state.write_u64(self.hash.0);
     }
+}
+
+#[test]
+pub fn to_from_fen_gives_same() {
+    let mut mvl = DefaultMoveList::new();
+    let mut board = Board::default();
 }

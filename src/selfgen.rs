@@ -192,8 +192,8 @@ impl SelfGen {
         let (mut stm, mut nstm) = (&mut engine1, &mut engine2);
         stm.use_nnue = false;
         nstm.use_nnue = false;
-        stm.use_nnue = true;
-        nstm.use_nnue = true;
+        // stm.use_nnue = true;
+        // nstm.use_nnue = true;
 
         'aaaaa: loop {
             let mut seen_games = 0;
@@ -322,7 +322,7 @@ impl SelfGen {
                 // to actually do this random deviation I need to search with multipv, but that shreds
                 // per-move efficiency so I'm a bit worried that the results for my moves will be bad
 
-                const DO_BLUNDER: bool = true;
+                const DO_BLUNDER: bool = false;
                 remain_plies -= 1;
                 if DO_BLUNDER && remain_plies <= 0
                 //.

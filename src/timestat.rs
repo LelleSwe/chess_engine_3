@@ -300,6 +300,10 @@ impl TimeStat {
         self.best_score
     }
 
+    pub fn total_nodes(&self) -> u64 {
+        self.total_nodes as u64
+    }
+
     pub fn max_seldepth(&mut self, plies: usize) {
         self.seldepth = self.seldepth.max(plies as i32)
     }

@@ -12,6 +12,7 @@
 use crate::uci::uci;
 
 pub mod arrayvec;
+pub mod bench;
 pub mod bitboard;
 pub mod board;
 pub mod engine;

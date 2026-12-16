@@ -6,6 +6,7 @@ use core::iter::from_fn;
 use core::{error::Error, iter::Iterator};
 use std::collections::HashSet;
 use std::fs;
+use std::io::stdout;
 use std::panic::AssertUnwindSafe;
 use std::panic::catch_unwind;
 use std::time::Instant;
@@ -495,7 +496,8 @@ pub struct VFStat {
     score_over_game: Vec<Vec<i16>>,
 }
 
-const PRINT_GAMES: bool = true;
+const PRINT_GAMES: bool = false;
+const RANDOM_FEN: bool = true;
 impl VFStat {
     pub fn new(path: &str) -> Self {
         Self {
@@ -552,6 +554,7 @@ impl VFStat {
         let mut wtf = None;
         let mut idx = 0;
         let mut pulled_games = 0;
+        let mut pulled_pos: u64 = 0;
 
         let mut start = Instant::now();
 
@@ -563,6 +566,11 @@ impl VFStat {
                 let percent = (covered * 100) / init_len;
                 println!("covered {} / {} bytes, {:02}%", covered, init_len, percent);
                 start = now;
+            }
+            if pulled_pos % 65536 == 0 && pulled_pos / 65536 < 51 {
+                let mut out = String::new();
+                board.to_fen(&mut out).unwrap();
+                println!("{}", out);
             }
             if streamer.len() == 0 && current.is_none() {
                 return None;
@@ -583,6 +591,7 @@ impl VFStat {
                 idx = 0;
                 // moves = Some(wtf.unwrap().iter().map(|e| e.0));
                 board = g.init.clone();
+                pulled_pos += 1;
                 return Some((g.score, g.outcome, true, g.init.hash));
             }
 
@@ -598,6 +607,7 @@ impl VFStat {
                     idx = 0;
                     pulled_games += 1;
                 }
+                pulled_pos += 1;
                 return Some((score, outcome, false, board.hash));
             }
             None

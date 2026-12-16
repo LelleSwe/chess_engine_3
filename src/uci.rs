@@ -5,6 +5,7 @@ use std::{
 };
 
 use crate::{
+    bench::bench,
     bitboard::Bitboard,
     board::*,
     engine::Engine,
@@ -331,6 +332,7 @@ pub fn uci() {
                 let mut stats = VFStat::new(file);
                 stats.count();
             }
+            "bench" => bench(&mut engine),
 
             _ => (),
         }

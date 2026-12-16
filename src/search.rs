@@ -43,6 +43,7 @@ pub struct SearchNode {
 
 impl Engine {
     pub fn search(&mut self) -> Move {
+        self.statis.clear_stats();
         let mut movescores = ArrayVec::new();
         self.search.hh.decay();
         self.pv_table.clear();
@@ -187,7 +188,6 @@ impl Engine {
         scores.sort_by_key(|e| -e);
         // pretty_print_list(&scores);
         // #[cfg(not(test))]
-        self.statis.clear_stats();
         best_move
     }
 
