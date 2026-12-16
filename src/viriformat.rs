@@ -82,7 +82,7 @@ impl Game {
                 let sq = Square::from(b);
                 let bb = Bitboard::from(sq);
                 let pc = self.init.get_piece(bb);
-                let mut wpc = pc as u8 - 1;
+                let mut wpc = pc as u8;
                 if pc == Rook {
                     let white = self.init.white_castle;
                     let black = self.init.black_castle;
@@ -263,9 +263,9 @@ impl Game {
                         board.black_castle.add_short();
                     }
 
-                    pc - 2
+                    pc - 3
                 } else {
-                    pc + 1
+                    pc
                 });
                 board.flip_piece(stm, pt, bb);
             }

@@ -10,6 +10,10 @@ use crate::{
     board::{Piece, Square},
 };
 
+// 6 bit from,
+// 6 bit to,
+// 2 bit promote,
+// 1 bit if promote
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Move(u16);
 
@@ -18,7 +22,11 @@ impl Move {
         Self(((to as u16) << 6) | (from as u16))
     }
     pub fn newp(from: Square, to: Square, promote: Piece) -> Self {
-        Self(((to as u16) << 6) | (from as u16) | ((promote as u16) << 12))
+        if promote != Piece::NoPiece {
+            Self(((to as u16) << 6) | (from as u16) | ((promote as u16 - 1) << 12) | (1 << 14))
+        } else {
+            Self::new(from, to)
+        }
     }
 
     pub fn from_sq(&self) -> Square {
@@ -29,7 +37,11 @@ impl Move {
     }
 
     pub fn promotion(&self) -> Piece {
-        Piece::from((self.0 >> 12) as u8)
+        if self.0 >> 14 == 0 {
+            Piece::NoPiece
+        } else {
+            Piece::from(((self.0 >> 12) as u8 & 0b11) + 1)
+        }
     }
 
     pub fn null() -> Self {

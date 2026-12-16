@@ -1,5 +1,6 @@
 use core::convert::Into;
 use core::fmt;
+use core::iter::Iterator;
 use std::fmt::Write;
 use std::{
     fmt::Display,
@@ -115,13 +116,13 @@ pub enum File {
 #[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Eq, Ord)]
 pub enum Piece {
-    NoPiece = 0,
-    Pawn = 1,
-    Knight = 2,
-    Bishop = 3,
-    Rook = 4,
-    Queen = 5,
-    King = 6,
+    Pawn = 0,
+    Knight = 1,
+    Bishop = 2,
+    Rook = 3,
+    Queen = 4,
+    King = 5,
+    NoPiece = 6,
 }
 
 impl Piece {
@@ -140,6 +141,7 @@ impl Piece {
 
 const impl From<u8> for Piece {
     fn from(value: u8) -> Self {
+        // assert!(value < 7);
         unsafe { *(&value as *const u8 as *const Self) }
     }
 }
@@ -358,19 +360,9 @@ impl From<Square> for u8 {
 
 #[derive(Debug, Clone, Eq)]
 pub struct Board {
-    pub white_pawn: Bitboard,
-    pub white_knight: Bitboard,
-    pub white_bishop: Bitboard,
-    pub white_rook: Bitboard,
-    pub white_queen: Bitboard,
-    pub white_king: Bitboard,
+    pub white: [Bitboard; 6],
     pub white_combined: Bitboard,
-    pub black_pawn: Bitboard,
-    pub black_knight: Bitboard,
-    pub black_bishop: Bitboard,
-    pub black_rook: Bitboard,
-    pub black_queen: Bitboard,
-    pub black_king: Bitboard,
+    pub black: [Bitboard; 6],
     pub black_combined: Bitboard,
     pub white_castle: Castle,
     pub black_castle: Castle,
@@ -385,19 +377,9 @@ impl Board {
     /// Generates an empty board with no pieces.
     pub fn get_empty() -> Self {
         let mut board = Board {
-            white_pawn: Bitboard::from(0),
-            white_knight: Bitboard::from(0),
-            white_bishop: Bitboard::from(0),
-            white_rook: Bitboard::from(0),
-            white_queen: Bitboard::from(0),
-            white_king: Bitboard::from(0),
+            white: [Bitboard::from(0); 6],
             white_combined: Bitboard::from(0),
-            black_pawn: Bitboard::from(0),
-            black_knight: Bitboard::from(0),
-            black_bishop: Bitboard::from(0),
-            black_rook: Bitboard::from(0),
-            black_queen: Bitboard::from(0),
-            black_king: Bitboard::from(0),
+            black: [Bitboard::from(0); 6],
             black_combined: Bitboard::from(0),
             white_castle: Castle::NoCastle,
             black_castle: Castle::NoCastle,
@@ -413,75 +395,33 @@ impl Board {
     }
 
     pub fn get_piece(&self, pos: Bitboard) -> Piece {
-        let mut ret = Piece::NoPiece;
         if self.white_combined & pos != Bitboard::from(0) {
-            if pos & self.white_pawn != Bitboard::from(0) {
-                ret = Piece::Pawn;
-            }
-            if pos & self.white_knight != Bitboard::from(0) {
-                ret = Piece::Knight;
-            }
-            if pos & self.white_bishop != Bitboard::from(0) {
-                ret = Piece::Bishop;
-            }
-            if pos & self.white_rook != Bitboard::from(0) {
-                ret = Piece::Rook;
-            }
-            if pos & self.white_queen != Bitboard::from(0) {
-                ret = Piece::Queen;
-            }
-            if pos & self.white_king != Bitboard::from(0) {
-                ret = Piece::King;
+            for (i, &bb) in self.white.iter().enumerate() {
+                if (pos & bb).into() {
+                    return Piece::from(i as u8);
+                }
             }
         }
         if self.black_combined & pos != Bitboard::from(0) {
-            if pos & self.black_pawn != Bitboard::from(0) {
-                ret = Piece::Pawn;
-            }
-            if pos & self.black_knight != Bitboard::from(0) {
-                ret = Piece::Knight;
-            }
-            if pos & self.black_bishop != Bitboard::from(0) {
-                ret = Piece::Bishop;
-            }
-            if pos & self.black_rook != Bitboard::from(0) {
-                ret = Piece::Rook;
-            }
-            if pos & self.black_queen != Bitboard::from(0) {
-                ret = Piece::Queen;
-            }
-            if pos & self.black_king != Bitboard::from(0) {
-                ret = Piece::King;
+            for (i, &bb) in self.black.iter().enumerate() {
+                if (pos & bb).into() {
+                    return Piece::from(i as u8);
+                }
             }
         }
-        ret
+        Piece::NoPiece
     }
 
     pub fn flip_piece(&mut self, player: Player, piece: Piece, pos: Bitboard) {
+        let idx = piece as usize;
         match player {
             Player::White => {
                 self.white_combined ^= pos;
-                match piece {
-                    Piece::Pawn => self.white_pawn ^= pos,
-                    Piece::Knight => self.white_knight ^= pos,
-                    Piece::Bishop => self.white_bishop ^= pos,
-                    Piece::Rook => self.white_rook ^= pos,
-                    Piece::Queen => self.white_queen ^= pos,
-                    Piece::King => self.white_king ^= pos,
-                    Piece::NoPiece => panic!("Attemted to flip none-piece for white at\n{}", pos),
-                }
+                self.white[idx] ^= pos;
             }
             Player::Black => {
                 self.black_combined ^= pos;
-                match piece {
-                    Piece::Pawn => self.black_pawn ^= pos,
-                    Piece::Knight => self.black_knight ^= pos,
-                    Piece::Bishop => self.black_bishop ^= pos,
-                    Piece::Rook => self.black_rook ^= pos,
-                    Piece::Queen => self.black_queen ^= pos,
-                    Piece::King => self.black_king ^= pos,
-                    Piece::NoPiece => panic!("Attemted to flip none-piece for black at\n{}", pos),
-                }
+                self.black[idx] ^= pos;
             }
         }
         self.hash.flip_piece(player, piece, pos);
@@ -529,9 +469,9 @@ impl Board {
         if pc == Piece::Pawn {
             if self.player == Player::White {
                 let attackable_left =
-                    ((self.black_pawn.get() & !FILES[0].get()) >> 1) & to_bb.get() != 0;
+                    ((self.black[0].get() & !FILES[0].get()) >> 1) & to_bb.get() != 0;
                 let attackable_right =
-                    ((self.black_pawn.get() & !FILES[7].get()) << 1) & to_bb.get() != 0;
+                    ((self.black[0].get() & !FILES[7].get()) << 1) & to_bb.get() != 0;
                 if (to_sq as u8) - (from_sq as u8) == 16 && (attackable_left || attackable_right) {
                     self.enp_square = Bitboard::from(Square::from(from_sq as u8 + 8));
                 } else {
@@ -539,9 +479,9 @@ impl Board {
                 }
             } else {
                 let attackable_left =
-                    ((self.white_pawn.get() & !FILES[0].get()) >> 1) & to_bb.get() != 0;
+                    ((self.white[0].get() & !FILES[0].get()) >> 1) & to_bb.get() != 0;
                 let attackable_right =
-                    ((self.white_pawn.get() & !FILES[7].get()) << 1) & to_bb.get() != 0;
+                    ((self.white[0].get() & !FILES[7].get()) << 1) & to_bb.get() != 0;
                 if (from_sq as u8) - (to_sq as u8) == 16 && (attackable_left || attackable_right) {
                     self.enp_square = Bitboard::from(Square::from(from_sq as u8 - 8));
                 } else {
@@ -641,14 +581,14 @@ impl Board {
 
         if self.player == Player::White {
             attackable_left =
-                ((self.white_pawn.get() & !FILES[0].get()) << 7) & self.enp_square.get() != 0;
+                ((self.white[0].get() & !FILES[0].get()) << 7) & self.enp_square.get() != 0;
             attackable_right =
-                ((self.white_pawn.get() & !FILES[7].get()) << 9) & self.enp_square.get() != 0;
+                ((self.white[0].get() & !FILES[7].get()) << 9) & self.enp_square.get() != 0;
         } else {
             attackable_left =
-                ((self.black_pawn.get() & !FILES[0].get()) >> 9) & self.enp_square.get() != 0;
+                ((self.black[0].get() & !FILES[0].get()) >> 9) & self.enp_square.get() != 0;
             attackable_right =
-                ((self.black_pawn.get() & !FILES[7].get()) >> 7) & self.enp_square.get() != 0;
+                ((self.black[0].get() & !FILES[7].get()) >> 7) & self.enp_square.get() != 0;
         }
         attackable_left || attackable_right
     }
@@ -828,48 +768,48 @@ impl Board {
         let col = if OPPONENT { !self.player } else { self.player };
 
         match col {
-            Player::White => self.white_rook,
-            Player::Black => self.black_rook,
+            Player::White => self.white[3],
+            Player::Black => self.black[3],
         }
     }
     pub fn get_pawns<const OPPONENT: bool>(&self) -> Bitboard {
         let col = if OPPONENT { !self.player } else { self.player };
 
         match col {
-            Player::White => self.white_pawn,
-            Player::Black => self.black_pawn,
+            Player::White => self.white[0],
+            Player::Black => self.black[0],
         }
     }
     pub fn get_queens<const OPPONENT: bool>(&self) -> Bitboard {
         let col = if OPPONENT { !self.player } else { self.player };
 
         match col {
-            Player::White => self.white_queen,
-            Player::Black => self.black_queen,
+            Player::White => self.white[4],
+            Player::Black => self.black[4],
         }
     }
     pub fn get_kings<const OPPONENT: bool>(&self) -> Bitboard {
         let col = if OPPONENT { !self.player } else { self.player };
 
         match col {
-            Player::White => self.white_king,
-            Player::Black => self.black_king,
+            Player::White => self.white[5],
+            Player::Black => self.black[5],
         }
     }
     pub fn get_bishops<const OPPONENT: bool>(&self) -> Bitboard {
         let col = if OPPONENT { !self.player } else { self.player };
 
         match col {
-            Player::White => self.white_bishop,
-            Player::Black => self.black_bishop,
+            Player::White => self.white[2],
+            Player::Black => self.black[2],
         }
     }
     pub fn get_knights<const OPPONENT: bool>(&self) -> Bitboard {
         let col = if OPPONENT { !self.player } else { self.player };
 
         match col {
-            Player::White => self.white_knight,
-            Player::Black => self.black_knight,
+            Player::White => self.white[1],
+            Player::Black => self.black[1],
         }
     }
     pub fn get_combineds<const OPPONENT: bool>(&self) -> Bitboard {
@@ -959,19 +899,18 @@ impl Display for Board {
 
 impl PartialEq for Board {
     fn eq(&self, other: &Board) -> bool {
-        self.white_pawn == other.white_pawn
-            && self.white_knight == other.white_knight
-            && self.white_bishop == other.white_bishop
-            && self.white_rook == other.white_rook
-            && self.white_queen == other.white_queen
-            && self.white_king == other.white_king
-            && self.white_combined == other.white_combined
-            && self.black_pawn == other.black_pawn
-            && self.black_knight == other.black_knight
-            && self.black_bishop == other.black_bishop
-            && self.black_rook == other.black_rook
-            && self.black_queen == other.black_queen
-            && self.black_king == other.black_king
+        let weq = self
+            .white
+            .iter()
+            .zip(other.white.iter())
+            .all(|e| e.0 == e.1);
+        let beq = self
+            .black
+            .iter()
+            .zip(other.black.iter())
+            .all(|e| e.0 == e.1);
+        weq && self.white_combined == other.white_combined
+            && beq
             && self.black_combined == other.black_combined
             && self.enp_square == other.enp_square
             && self.white_castle == other.white_castle
@@ -1002,20 +941,37 @@ impl Display for Square {
 
 impl Default for Board {
     fn default() -> Self {
+        let white_pawn = Bitboard::from(0xFF00);
+        let white_knight = Bitboard::from(0x42);
+        let white_bishop = Bitboard::from(0x24);
+        let white_rook = Bitboard::from(0x81);
+        let white_queen = Bitboard::from(0x08);
+        let white_king = Bitboard::from(0x10);
+        let black_pawn = Bitboard::from(0x00FF000000000000);
+        let black_knight = Bitboard::from(0x4200000000000000);
+        let black_bishop = Bitboard::from(0x2400000000000000);
+        let black_rook = Bitboard::from(0x8100000000000000);
+        let black_queen = Bitboard::from(0x0800000000000000);
+        let black_king = Bitboard::from(0x1000000000000000);
+
         let mut ret = Board {
-            white_pawn: Bitboard::from(0xFF00),
-            white_knight: Bitboard::from(0x42),
-            white_bishop: Bitboard::from(0x24),
-            white_rook: Bitboard::from(0x81),
-            white_queen: Bitboard::from(0x08),
-            white_king: Bitboard::from(0x10),
+            white: [
+                white_pawn,
+                white_knight,
+                white_bishop,
+                white_rook,
+                white_queen,
+                white_king,
+            ],
             white_combined: Bitboard::from(0xFFFF),
-            black_pawn: Bitboard::from(0x00FF000000000000),
-            black_knight: Bitboard::from(0x4200000000000000),
-            black_bishop: Bitboard::from(0x2400000000000000),
-            black_rook: Bitboard::from(0x8100000000000000),
-            black_queen: Bitboard::from(0x0800000000000000),
-            black_king: Bitboard::from(0x1000000000000000),
+            black: [
+                black_pawn,
+                black_knight,
+                black_bishop,
+                black_rook,
+                black_queen,
+                black_king,
+            ],
             black_combined: Bitboard::from(0xFFFF000000000000),
             white_castle: Castle::Both,
             black_castle: Castle::Both,

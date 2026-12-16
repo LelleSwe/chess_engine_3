@@ -65,8 +65,8 @@ pub fn bench_see_thing(b: &mut Bencher) {
     use crate::board::Square::*;
     let board = Board::from_fen("7b/8/1QQQ1P2/7n/7k/5r2/5r2/K7 b - - 0 1");
     let mov = Move::new(H5, F6);
-    let white_pin = MoveGen::pin_idea(&board, board.white_king.into(), Player::White);
-    let black_pin = MoveGen::pin_idea(&board, board.black_king.into(), Player::Black);
+    let white_pin = MoveGen::pin_idea(&board, board.white[5].into(), Player::White);
+    let black_pin = MoveGen::pin_idea(&board, board.black[5].into(), Player::Black);
     let wb_pin = (white_pin, black_pin);
 
     b.iter(|| {
@@ -79,8 +79,8 @@ pub fn bench_see_thing2(b: &mut Bencher) {
     use crate::board::Square::*;
     let board = Board::from_fen("7b/8/1QQQ1P2/7n/7k/5r2/5r2/K7 b - - 0 1");
     let mov = Move::new(H5, F6);
-    let white_pin = MoveGen::pin_idea(&board, board.white_king.into(), Player::White);
-    let black_pin = MoveGen::pin_idea(&board, board.black_king.into(), Player::Black);
+    let white_pin = MoveGen::pin_idea(&board, board.white[5].into(), Player::White);
+    let black_pin = MoveGen::pin_idea(&board, board.black[5].into(), Player::Black);
     let wb_pin = (white_pin, black_pin);
 
     b.iter(|| {

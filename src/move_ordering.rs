@@ -378,8 +378,8 @@ impl MultiList {
         let mut i = 0;
 
         // like truly horribly ugly, but it's much faster so idk
-        let white_pin = MoveGen::pin_idea(board, board.white_king.into(), Player::White);
-        let black_pin = MoveGen::pin_idea(board, board.black_king.into(), Player::Black);
+        let white_pin = MoveGen::pin_idea(board, board.white[5].into(), Player::White);
+        let black_pin = MoveGen::pin_idea(board, board.black[5].into(), Player::Black);
         let wb_pin = (white_pin, black_pin);
         self.wb_pin = wb_pin;
         while i < self.captures.size() {

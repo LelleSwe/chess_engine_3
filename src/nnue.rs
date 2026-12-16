@@ -66,22 +66,8 @@ impl NNUE {
     }
 
     pub fn from_board(board: &Board) -> ([i16; 768], [i16; 768]) {
-        let mut wbb = [
-            board.white_pawn,
-            board.white_knight,
-            board.white_bishop,
-            board.white_rook,
-            board.white_queen,
-            board.white_king,
-        ];
-        let mut bbb = [
-            board.black_pawn,
-            board.black_knight,
-            board.black_bishop,
-            board.black_rook,
-            board.black_queen,
-            board.black_king,
-        ];
+        let mut wbb = board.white;
+        let mut bbb = board.black;
 
         // white persp
         let mut wout = [0; 768];
@@ -115,24 +101,10 @@ impl NNUE {
     }
 
     pub fn accum_update(&self, stm: &mut Column, nstm: &mut Column, old: &Board, new: &Board) {
-        let wbb = [
-            (old.white_pawn, new.white_pawn),
-            (old.white_knight, new.white_knight),
-            (old.white_bishop, new.white_bishop),
-            (old.white_rook, new.white_rook),
-            (old.white_queen, new.white_queen),
-            (old.white_king, new.white_king),
-        ];
-        let bbb = [
-            (old.black_pawn, new.black_pawn),
-            (old.black_knight, new.black_knight),
-            (old.black_bishop, new.black_bishop),
-            (old.black_rook, new.black_rook),
-            (old.black_queen, new.black_queen),
-            (old.black_king, new.black_king),
-        ];
+        let wbb = old.white.iter().zip(new.white.iter()).map(|e| (*e.0, *e.1));
+        let bbb = old.black.iter().zip(new.black.iter()).map(|e| (*e.0, *e.1));
 
-        for (i, &(old, new)) in wbb.iter().chain(bbb.iter()).enumerate() {
+        for (i, (old, new)) in wbb.chain(bbb).enumerate() {
             for diff in old ^ new {
                 let widx = diff.bitscan_lsb() as usize;
                 let bidx = diff.swap_bytes().bitscan_lsb() as usize;

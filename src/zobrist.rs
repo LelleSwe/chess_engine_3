@@ -1,3 +1,4 @@
+use core::iter::Iterator;
 use std::{
     hash::{BuildHasher, Hasher},
     ops::{BitXor, BitXorAssign, Shl},
@@ -119,55 +120,19 @@ impl Zobrist {
         }
 
         // white pieces
-        for b in board.white_pawn {
-            let idx = b.bitscan_lsb();
-            state ^= ZOBRIST_LOOKUP.pieces[0][u8::from(Pawn) as usize - 1][idx as usize];
-        }
-        for b in board.white_bishop {
-            let idx = b.bitscan_lsb();
-            state ^= ZOBRIST_LOOKUP.pieces[0][u8::from(Bishop) as usize - 1][idx as usize];
-        }
-        for b in board.white_rook {
-            let idx = b.bitscan_lsb();
-            state ^= ZOBRIST_LOOKUP.pieces[0][u8::from(Rook) as usize - 1][idx as usize];
-        }
-        for b in board.white_king {
-            let idx = b.bitscan_lsb();
-            state ^= ZOBRIST_LOOKUP.pieces[0][u8::from(King) as usize - 1][idx as usize];
-        }
-        for b in board.white_knight {
-            let idx = b.bitscan_lsb();
-            state ^= ZOBRIST_LOOKUP.pieces[0][u8::from(Knight) as usize - 1][idx as usize];
-        }
-        for b in board.white_queen {
-            let idx = b.bitscan_lsb();
-            state ^= ZOBRIST_LOOKUP.pieces[0][u8::from(Queen) as usize - 1][idx as usize];
+        for (i, &bb) in board.white.iter().enumerate() {
+            for b in bb {
+                let idx = b.bitscan_lsb();
+                state ^= ZOBRIST_LOOKUP.pieces[0][i][idx as usize];
+            }
         }
 
         // black pieces
-        for b in board.black_pawn {
-            let idx = b.bitscan_lsb();
-            state ^= ZOBRIST_LOOKUP.pieces[1][u8::from(Pawn) as usize - 1][idx as usize];
-        }
-        for b in board.black_bishop {
-            let idx = b.bitscan_lsb();
-            state ^= ZOBRIST_LOOKUP.pieces[1][u8::from(Bishop) as usize - 1][idx as usize];
-        }
-        for b in board.black_rook {
-            let idx = b.bitscan_lsb();
-            state ^= ZOBRIST_LOOKUP.pieces[1][u8::from(Rook) as usize - 1][idx as usize];
-        }
-        for b in board.black_king {
-            let idx = b.bitscan_lsb();
-            state ^= ZOBRIST_LOOKUP.pieces[1][u8::from(King) as usize - 1][idx as usize];
-        }
-        for b in board.black_knight {
-            let idx = b.bitscan_lsb();
-            state ^= ZOBRIST_LOOKUP.pieces[1][u8::from(Knight) as usize - 1][idx as usize];
-        }
-        for b in board.black_queen {
-            let idx = b.bitscan_lsb();
-            state ^= ZOBRIST_LOOKUP.pieces[1][u8::from(Queen) as usize - 1][idx as usize];
+        for (i, &bb) in board.black.iter().enumerate() {
+            for b in bb {
+                let idx = b.bitscan_lsb();
+                state ^= ZOBRIST_LOOKUP.pieces[1][i][idx as usize];
+            }
         }
 
         // castling
@@ -186,7 +151,7 @@ impl Zobrist {
         let pck: u8 = pc.into();
         let idx = pos.bitscan_lsb() as usize;
         let off = if col.into() { 1 } else { 0 };
-        *self ^= ZOBRIST_LOOKUP.pieces[off][pck as usize - 1][idx];
+        *self ^= ZOBRIST_LOOKUP.pieces[off][pck as usize][idx];
     }
 
     pub fn flip_player(&mut self) {

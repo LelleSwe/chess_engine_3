@@ -6,7 +6,7 @@ use crate::{
     bitboard::Bitboard,
     board::{Board, Player},
     eval::eval,
-    move_ordering::{HistoryData, MultiList},
+    move_ordering::MultiList,
     movegen::MoveGen,
     moves::{DefaultMoveList, Move, MoveList},
     nnue::{CONST_NNUE, Column, NNUE},
@@ -367,15 +367,15 @@ impl Engine {
         };
         let white_mate = can_mate(
             board.white_combined,
-            board.white_king,
-            board.white_knight,
-            board.white_bishop,
+            board.white[5],
+            board.white[1],
+            board.white[2],
         );
         let black_mate = can_mate(
             board.black_combined,
-            board.black_king,
-            board.black_knight,
-            board.black_bishop,
+            board.black[5],
+            board.black[1],
+            board.black[2],
         );
         if !white_mate && !black_mate {
             return 1;

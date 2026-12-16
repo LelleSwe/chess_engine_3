@@ -404,7 +404,7 @@ impl Engine {
             let board = self.get_board();
 
             ret |= board.get_all();
-            ret &= !board.white_pawn & !board.black_pawn & !board.white_king & !board.black_king;
+            ret &= !board.white[0] & !board.black[0] & !board.white[5] & !board.black[5];
             ret
         };
         if !PV

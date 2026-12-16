@@ -126,8 +126,8 @@ mod __ {
         use crate::board::Square::*;
         let board = Board::from_fen("7b/8/1QQQ1P2/7n/7k/5r2/5r2/K7 b - - 0 1");
         let mov = Move::new(H5, F6);
-        let white_pin = MoveGen::pin_idea(&board, board.white_king.into(), Player::White);
-        let black_pin = MoveGen::pin_idea(&board, board.black_king.into(), Player::Black);
+        let white_pin = MoveGen::pin_idea(&board, board.white[5].into(), Player::White);
+        let black_pin = MoveGen::pin_idea(&board, board.black[5].into(), Player::Black);
         let wb_pin = (white_pin, black_pin);
 
         let eval = MoveGen::see(&board, wb_pin, mov);
@@ -144,8 +144,8 @@ mod __ {
         use crate::board::Square::*;
         let board = Board::from_fen("8/8/5P2/7n/7k/8/8/K7 b - - 0 1");
         let mov = Move::new(H5, F6);
-        let white_pin = MoveGen::pin_idea(&board, board.white_king.into(), Player::White);
-        let black_pin = MoveGen::pin_idea(&board, board.black_king.into(), Player::Black);
+        let white_pin = MoveGen::pin_idea(&board, board.white[5].into(), Player::White);
+        let black_pin = MoveGen::pin_idea(&board, board.black[5].into(), Player::Black);
         let wb_pin = (white_pin, black_pin);
 
         let eval = MoveGen::see(&board, wb_pin, mov);
@@ -162,8 +162,8 @@ mod __ {
         use crate::board::Square::*;
         let board = Board::from_fen("8/8/1Q3P2/7n/7k/8/8/K7 b - - 0 1");
         let mov = Move::new(H5, F6);
-        let white_pin = MoveGen::pin_idea(&board, board.white_king.into(), Player::White);
-        let black_pin = MoveGen::pin_idea(&board, board.black_king.into(), Player::Black);
+        let white_pin = MoveGen::pin_idea(&board, board.white[5].into(), Player::White);
+        let black_pin = MoveGen::pin_idea(&board, board.black[5].into(), Player::Black);
         let wb_pin = (white_pin, black_pin);
 
         let eval = MoveGen::see(&board, wb_pin, mov);
@@ -180,8 +180,8 @@ mod __ {
         use crate::board::Square::*;
         let board = Board::from_fen("7b/8/1Q3P2/7n/7k/8/8/K7 b - - 0 1");
         let mov = Move::new(H5, F6);
-        let white_pin = MoveGen::pin_idea(&board, board.white_king.into(), Player::White);
-        let black_pin = MoveGen::pin_idea(&board, board.black_king.into(), Player::Black);
+        let white_pin = MoveGen::pin_idea(&board, board.white[5].into(), Player::White);
+        let black_pin = MoveGen::pin_idea(&board, board.black[5].into(), Player::Black);
         let wb_pin = (white_pin, black_pin);
 
         let eval = MoveGen::see(&board, wb_pin, mov);
@@ -197,8 +197,8 @@ mod __ {
         use crate::board::Square::*;
         let board = Board::from_fen("7b/8/1Q3P2/7n/7k/5R2/8/K7 b - - 0 1");
         let mov = Move::new(H5, F6);
-        let white_pin = MoveGen::pin_idea(&board, board.white_king.into(), Player::White);
-        let black_pin = MoveGen::pin_idea(&board, board.black_king.into(), Player::Black);
+        let white_pin = MoveGen::pin_idea(&board, board.white[5].into(), Player::White);
+        let black_pin = MoveGen::pin_idea(&board, board.black[5].into(), Player::Black);
         let wb_pin = (white_pin, black_pin);
 
         let eval = MoveGen::see(&board, wb_pin, mov);
@@ -215,8 +215,8 @@ mod __ {
         use crate::board::Square::*;
         let board = Board::from_fen("8/8/5P2/7n/7k/8/8/K7 b - - 0 1");
         let mov = Move::new(H5, F6);
-        let white_pin = MoveGen::pin_idea(&board, board.white_king.into(), Player::White);
-        let black_pin = MoveGen::pin_idea(&board, board.black_king.into(), Player::Black);
+        let white_pin = MoveGen::pin_idea(&board, board.white[5].into(), Player::White);
+        let black_pin = MoveGen::pin_idea(&board, board.black[5].into(), Player::Black);
         let wb_pin = (white_pin, black_pin);
 
         let eval = MoveGen::see(&board, wb_pin, mov);
@@ -233,8 +233,8 @@ mod __ {
         use crate::board::Square::*;
         let board = Board::from_fen("4N3/8/5N2/7n/7k/8/8/K7 b - - 0 1");
         let mov = Move::new(H5, F6);
-        let white_pin = MoveGen::pin_idea(&board, board.white_king.into(), Player::White);
-        let black_pin = MoveGen::pin_idea(&board, board.black_king.into(), Player::Black);
+        let white_pin = MoveGen::pin_idea(&board, board.white[5].into(), Player::White);
+        let black_pin = MoveGen::pin_idea(&board, board.black[5].into(), Player::Black);
         let wb_pin = (white_pin, black_pin);
 
         let eval = MoveGen::see(&board, wb_pin, mov);
@@ -251,8 +251,8 @@ mod __ {
         use crate::board::Square::*;
         let board = Board::from_fen("3BN3/8/5N2/4k2n/8/8/8/K7 b - - 0 1");
         let mov = Move::new(H5, F6);
-        let white_pin = MoveGen::pin_idea(&board, board.white_king.into(), Player::White);
-        let black_pin = MoveGen::pin_idea(&board, board.black_king.into(), Player::Black);
+        let white_pin = MoveGen::pin_idea(&board, board.white[5].into(), Player::White);
+        let black_pin = MoveGen::pin_idea(&board, board.black[5].into(), Player::Black);
         let wb_pin = (white_pin, black_pin);
 
         let eval = MoveGen::see(&board, wb_pin, mov);
@@ -269,8 +269,8 @@ mod __ {
         use crate::board::Square::*;
         let board = Board::from_fen("4N3/8/5N2/4k2n/8/8/8/K7 b - - 0 1");
         let mov = Move::new(H5, F6);
-        let white_pin = MoveGen::pin_idea(&board, board.white_king.into(), Player::White);
-        let black_pin = MoveGen::pin_idea(&board, board.black_king.into(), Player::Black);
+        let white_pin = MoveGen::pin_idea(&board, board.white[5].into(), Player::White);
+        let black_pin = MoveGen::pin_idea(&board, board.black[5].into(), Player::Black);
         let wb_pin = (white_pin, black_pin);
 
         let eval = MoveGen::see(&board, wb_pin, mov);

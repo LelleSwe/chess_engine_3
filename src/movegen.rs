@@ -506,7 +506,7 @@ impl MoveGen {
 
         // pawns :sob:
         if !bool::from(board.player) {
-            for pawn in board.black_pawn {
+            for pawn in board.black[0] {
                 let att = BLACK_PAWN_ATTACKS[pawn.bitscan_lsb() as usize];
                 self.threatened |= att;
                 if (att & king).into() {
@@ -515,7 +515,7 @@ impl MoveGen {
                 }
             }
         } else {
-            for pawn in board.white_pawn {
+            for pawn in board.white[0] {
                 let att = WHITE_PAWN_ATTACKS[pawn.bitscan_lsb() as usize];
                 self.threatened |= att;
                 if (att & king).into() {
@@ -797,11 +797,11 @@ impl MoveGen {
     pub fn pawn_attacks<const OPPONENT: bool>(&self, board: &Board) -> Bitboard {
         let mut ret = 0;
         if (board.player.into() && OPPONENT) || (!bool::from(board.player) && !OPPONENT) {
-            ret |= (board.white_pawn & !FILES[0]).get() << 7;
-            ret |= (board.white_pawn & !FILES[7]).get() << 9;
+            ret |= (board.white[0] & !FILES[0]).get() << 7;
+            ret |= (board.white[0] & !FILES[7]).get() << 9;
         } else {
-            ret |= (board.black_pawn & !FILES[0]).get() >> 9;
-            ret |= (board.black_pawn & !FILES[7]).get() >> 7;
+            ret |= (board.black[0] & !FILES[0]).get() >> 9;
+            ret |= (board.black[0] & !FILES[7]).get() >> 7;
         }
         ret.into()
     }
@@ -878,10 +878,10 @@ impl MoveGen {
         };
 
         let promote_push = |move_list: &mut T, from, to| {
-            move_list.push(Move::newp(from, to, Piece::Queen));
-            move_list.push(Move::newp(from, to, Piece::Rook));
             move_list.push(Move::newp(from, to, Piece::Knight));
             move_list.push(Move::newp(from, to, Piece::Bishop));
+            move_list.push(Move::newp(from, to, Piece::Rook));
+            move_list.push(Move::newp(from, to, Piece::Queen));
         };
         let mask = if self.checkcnt != 0 {
             self.checkers | self.checkslide
@@ -1033,7 +1033,7 @@ impl MoveGen {
 
                 if board.black_castle.has_short()
                     && (board.get_all() & BLACK_SHORT == Bitboard(0))
-                    && (self.threatened & (BLACK_SHORT | board.black_king) == Bitboard(0))
+                    && (self.threatened & (BLACK_SHORT | board.black[5]) == Bitboard(0))
                 {
                     let mov = Move::new(Square::E8, Square::G8);
                     move_list.push(mov);
@@ -1041,7 +1041,7 @@ impl MoveGen {
                 if board.black_castle.has_long()
                     && (board.get_all() & BLACK_LONG == Bitboard(0))
                     && (self.threatened
-                        & ((BLACK_LONG & !Bitboard::from(Square::B8)) | board.black_king)
+                        & ((BLACK_LONG & !Bitboard::from(Square::B8)) | board.black[5])
                         == Bitboard(0))
                 {
                     let mov = Move::new(Square::E8, Square::C8);
@@ -1053,7 +1053,7 @@ impl MoveGen {
                 }
                 if board.white_castle.has_short()
                     && (board.get_all() & WHITE_SHORT == Bitboard(0))
-                    && (self.threatened & (WHITE_SHORT | board.white_king) == Bitboard(0))
+                    && (self.threatened & (WHITE_SHORT | board.white[5]) == Bitboard(0))
                 {
                     let mov = Move::new(Square::E1, Square::G1);
                     move_list.push(mov);
@@ -1061,7 +1061,7 @@ impl MoveGen {
                 if board.white_castle.has_long()
                     && (board.get_all() & WHITE_LONG == Bitboard(0))
                     && (self.threatened
-                        & ((WHITE_LONG & !Bitboard::from(Square::B1)) | board.white_king)
+                        & ((WHITE_LONG & !Bitboard::from(Square::B1)) | board.white[5])
                         == Bitboard(0))
                 {
                     let mov = Move::new(Square::E1, Square::C1);
@@ -1101,15 +1101,15 @@ impl MoveGen {
         // const VALUES: [i16; 6] = [100, 300, 300, 500, 900, 0];
         let mut ret = Bitboard(0);
         // pawns
-        ret |= BLACK_PAWN_ATTACKS[sq as usize] & board.white_pawn;
-        ret |= WHITE_PAWN_ATTACKS[sq as usize] & board.black_pawn;
+        ret |= BLACK_PAWN_ATTACKS[sq as usize] & board.white[0];
+        ret |= WHITE_PAWN_ATTACKS[sq as usize] & board.black[0];
 
         // knights
-        ret |= KNIGHT_ATTACKS[sq as usize] & (board.white_knight | board.black_knight);
+        ret |= KNIGHT_ATTACKS[sq as usize] & (board.white[1] | board.black[1]);
 
         let all = board.get_all();
         // rank/file slider
-        let rq = board.white_rook | board.black_rook | board.white_queen | board.black_queen;
+        let rq = board.white[3] | board.black[3] | board.white[4] | board.black[4];
         let rank = Self::hyperbola_quintessence_rank(
             all,
             Bitboard::from(sq),
@@ -1122,7 +1122,7 @@ impl MoveGen {
         ret |= rq & file;
 
         // diag/anti slider
-        let bq = board.white_bishop | board.black_bishop | board.white_queen | board.black_queen;
+        let bq = board.white[2] | board.black[2] | board.white[4] | board.black[4];
         let diag = Self::hyperbola_quintessence(
             all,
             Bitboard::from(sq),
@@ -1136,7 +1136,7 @@ impl MoveGen {
         );
         ret |= bq & anti;
 
-        let kings = board.white_king | board.black_king;
+        let kings = board.white[5] | board.black[5];
         ret |= KING_ATTACKS[sq as usize] & kings;
 
         ret & occ
@@ -1151,22 +1151,8 @@ impl MoveGen {
         use Piece::*;
         use Player::*;
         let bbs = match player {
-            White => [
-                board.white_pawn,
-                board.white_knight,
-                board.white_bishop,
-                board.white_rook,
-                board.white_queen,
-                board.white_king,
-            ],
-            Black => [
-                board.black_pawn,
-                board.black_knight,
-                board.black_bishop,
-                board.black_rook,
-                board.black_queen,
-                board.black_king,
-            ],
+            White => board.white,
+            Black => board.black,
         };
 
         const ORDER: [Piece; 6] = [Pawn, Knight, Bishop, Rook, Queen, King];
@@ -1185,24 +1171,8 @@ impl MoveGen {
         use Player::*;
         const VALUES: [i32; 6] = [100, 300, 300, 500, 900, 0];
         let get = |w, p| match p {
-            White => match w {
-                Pawn => board.white_pawn,
-                Knight => board.white_knight,
-                Bishop => board.white_bishop,
-                Rook => board.white_rook,
-                Queen => board.white_queen,
-                King => board.white_king,
-                _ => unreachable!(),
-            },
-            Black => match w {
-                Pawn => board.black_pawn,
-                Knight => board.black_knight,
-                Bishop => board.black_bishop,
-                Rook => board.black_rook,
-                Queen => board.black_queen,
-                King => board.black_king,
-                _ => unreachable!(),
-            },
+            White => board.white[w as usize],
+            Black => board.black[w as usize],
         };
 
         let to_sq = init.to_sq();
@@ -1216,21 +1186,19 @@ impl MoveGen {
 
         let initpc = board.get_piece(Bitboard::from(init.to_sq()));
         gain[0] = if initpc != Piece::NoPiece {
-            VALUES[initpc as usize - 1]
+            VALUES[initpc as usize]
         } else {
             100
         };
-        gain[1] = VALUES[initattack as usize - 1] - gain[0];
+        gain[1] = VALUES[initattack as usize] - gain[0];
         occ ^= from;
         let mut d = 1;
         // let white_pin = Self::pin_idea(board, board.white_king.into(), Player::White);
         // let black_pin = Self::pin_idea(board, board.black_king.into(), Player::Black);
         let (white_pin, black_pin) = wb_pin;
         let no_pinned = !(white_pin | black_pin)
-            | (white_pin
-                & BETWEEN_SQUARES[board.white_king.bitscan_lsb() as usize][to_sq as usize])
-            | (black_pin
-                & BETWEEN_SQUARES[board.black_king.bitscan_lsb() as usize][to_sq as usize]);
+            | (white_pin & BETWEEN_SQUARES[board.white[5].bitscan_lsb() as usize][to_sq as usize])
+            | (black_pin & BETWEEN_SQUARES[board.black[5].bitscan_lsb() as usize][to_sq as usize]);
         let mut attadef = Self::seers(board, to_sq, occ) & no_pinned;
 
         while let Some((pc, bb)) = Self::least_valuable_seer2(board, occ, attadef, player) {
@@ -1266,7 +1234,7 @@ impl MoveGen {
             }
             attadef &= occ;
             d += 1;
-            gain[d] = VALUES[pc as usize - 1] - gain[d - 1];
+            gain[d] = VALUES[pc as usize] - gain[d - 1];
             occ ^= bb;
             attadef ^= bb;
             player = !player;
@@ -1293,24 +1261,8 @@ impl MoveGen {
         use Player::*;
         const VALUES: [i32; 6] = [100, 300, 300, 500, 900, 0];
         let get = |w, p| match p {
-            White => match w {
-                Pawn => board.white_pawn,
-                Knight => board.white_knight,
-                Bishop => board.white_bishop,
-                Rook => board.white_rook,
-                Queen => board.white_queen,
-                King => board.white_king,
-                _ => unreachable!(),
-            },
-            Black => match w {
-                Pawn => board.black_pawn,
-                Knight => board.black_knight,
-                Bishop => board.black_bishop,
-                Rook => board.black_rook,
-                Queen => board.black_queen,
-                King => board.black_king,
-                _ => unreachable!(),
-            },
+            White => board.white[w as usize],
+            Black => board.black[w as usize],
         };
 
         let to_sq = init.to_sq();
@@ -1326,7 +1278,7 @@ impl MoveGen {
 
         let init_tar_pc = board.get_piece(Bitboard::from(init.to_sq()));
         let mut score = if init_tar_pc != Piece::NoPiece {
-            VALUES[init_tar_pc as usize - 1]
+            VALUES[init_tar_pc as usize]
         } else {
             // we don't like en passant
             if board.enp_square.0 != 0
@@ -1346,7 +1298,7 @@ impl MoveGen {
         if score < 0 {
             return false;
         }
-        score = VALUES[initattack_pc as usize - 1] - score;
+        score = VALUES[initattack_pc as usize] - score;
         occ ^= from_bb;
         if score <= 0 {
             return true;
@@ -1357,10 +1309,8 @@ impl MoveGen {
         // if the pin is along the line from our square, then pinner must be the piece there, and we
         // can just nuke it with see anyway
         let no_pinned = !(white_pin | black_pin)
-            | (white_pin
-                & BETWEEN_SQUARES[board.white_king.bitscan_lsb() as usize][to_sq as usize])
-            | (black_pin
-                & BETWEEN_SQUARES[board.black_king.bitscan_lsb() as usize][to_sq as usize]);
+            | (white_pin & BETWEEN_SQUARES[board.white[5].bitscan_lsb() as usize][to_sq as usize])
+            | (black_pin & BETWEEN_SQUARES[board.black[5].bitscan_lsb() as usize][to_sq as usize]);
         let mut attadef = Self::seers(board, to_sq, occ) & no_pinned;
 
         while let Some((pc, bb)) = Self::least_valuable_seer2(board, occ, attadef, player) {
@@ -1386,7 +1336,7 @@ impl MoveGen {
             }
             attadef &= occ;
 
-            let val = VALUES[pc as usize - 1];
+            let val = VALUES[pc as usize];
             score = val - score + 1;
             occ ^= bb;
             attadef ^= bb;

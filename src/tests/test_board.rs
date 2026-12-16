@@ -70,6 +70,7 @@ pub fn en_passant_black() {
 pub fn promote_pawn() {
     let mut board = Board::from_fen("8/3P4/8/8/8/8/8/8 w - - 0 1");
     let mov = Move::newp(Square::D7, Square::D8, Piece::Knight);
+    assert_eq!(Piece::Knight, mov.promotion());
 
     board.make_move(mov);
     let expected = Board::from_fen("3N4/8/8/8/8/8/8/8 b - - 0 1");

@@ -1,3 +1,5 @@
+use core::iter::Iterator;
+
 use crate::{
     bitboard::Bitboard,
     board::{Board, FILES, Piece, Player},
@@ -8,16 +10,20 @@ const MATERIALS: [i32; 5] = [100, 300, 300, 500, 900];
 
 #[allow(unused)]
 fn _eval(board: &Board) -> i32 {
-    let material_white = board.white_pawn.popcnt() as i32 * MATERIALS[0]
-        + board.white_knight.popcnt() as i32 * MATERIALS[1]
-        + board.white_bishop.popcnt() as i32 * MATERIALS[2]
-        + board.white_rook.popcnt() as i32 * MATERIALS[3]
-        + board.white_queen.popcnt() as i32 * MATERIALS[4];
-    let material_black = board.black_pawn.popcnt() as i32 * MATERIALS[0]
-        + board.black_knight.popcnt() as i32 * MATERIALS[1]
-        + board.black_bishop.popcnt() as i32 * MATERIALS[2]
-        + board.black_rook.popcnt() as i32 * MATERIALS[3]
-        + board.black_queen.popcnt() as i32 * MATERIALS[4];
+    let material_white = board
+        .white
+        .iter()
+        .zip(0..5)
+        .map(|e| e.0.popcnt() as i32 * e.1)
+        .reduce(|e, acc| e + acc)
+        .unwrap();
+    let material_black = board
+        .black
+        .iter()
+        .zip(0..5)
+        .map(|e| e.0.popcnt() as i32 * e.1)
+        .reduce(|e, acc| e + acc)
+        .unwrap();
 
     (material_white - material_black)
         * match board.player {
@@ -198,8 +204,8 @@ const GAME_PHASE_INC: [i32; 12] = [0, 0, 1, 1, 1, 1, 2, 2, 4, 4, 0, 0];
 const MG_TABLE: [[i32; 64]; 12] = {
     let mut ret = [[i32::default(); 64]; 12];
 
-    let mut pc = 2 * u8::from(Piece::Pawn) - 2;
-    let mut p = u8::from(Piece::Pawn) - 1;
+    let mut pc = 2 * u8::from(Piece::Pawn);
+    let mut p = u8::from(Piece::Pawn);
 
     while p <= u8::from(Piece::King) - 1 {
         let mut sq = 0;
@@ -218,8 +224,8 @@ const MG_TABLE: [[i32; 64]; 12] = {
 const EG_TABLE: [[i32; 64]; 12] = {
     let mut ret = [[i32::default(); 64]; 12];
 
-    let mut pc = 2 * u8::from(Piece::Pawn) - 2;
-    let mut p = u8::from(Piece::Pawn) - 1;
+    let mut pc = 2 * u8::from(Piece::Pawn);
+    let mut p = u8::from(Piece::Pawn);
 
     while p <= u8::from(Piece::King) - 1 {
         let mut sq = 0;
@@ -241,34 +247,29 @@ pub fn pesto_eval(board: &Board) -> (i32, (i32, i32)) {
     let mut eg: [i32; 2] = [0, 0];
     let mut game_phase = 0;
 
-    let mut modif = |b: Bitboard, piece: Piece, col: Player| {
-        let col = bool::from(col) as usize;
-        let mut pc = u8::from(piece) as usize - 1;
-        pc = 2 * pc + col;
-
-        if b.0 != 0 {
-            for bb in b {
-                let idx = bb.bitscan_lsb() as usize;
-                mg[col] += MG_TABLE[pc][idx];
-                eg[col] += EG_TABLE[pc][idx];
-            }
-            game_phase += b.popcnt() as i32 * GAME_PHASE_INC[pc];
+    for col in [Player::White, Player::Black] {
+        for (i, &b) in if col == Player::White {
+            board.white
+        } else {
+            board.black
         }
-    };
+        .iter()
+        .enumerate()
+        {
+            let col = bool::from(col) as usize;
+            let mut pc = i;
+            pc = 2 * pc + col;
 
-    modif(board.white_pawn, Piece::Pawn, Player::White);
-    modif(board.white_knight, Piece::Knight, Player::White);
-    modif(board.white_rook, Piece::Rook, Player::White);
-    modif(board.white_king, Piece::King, Player::White);
-    modif(board.white_queen, Piece::Queen, Player::White);
-    modif(board.white_bishop, Piece::Bishop, Player::White);
-
-    modif(board.black_pawn, Piece::Pawn, Player::Black);
-    modif(board.black_knight, Piece::Knight, Player::Black);
-    modif(board.black_rook, Piece::Rook, Player::Black);
-    modif(board.black_king, Piece::King, Player::Black);
-    modif(board.black_queen, Piece::Queen, Player::Black);
-    modif(board.black_bishop, Piece::Bishop, Player::Black);
+            if b.0 != 0 {
+                for bb in b {
+                    let idx = bb.bitscan_lsb() as usize;
+                    mg[col] += MG_TABLE[pc][idx];
+                    eg[col] += EG_TABLE[pc][idx];
+                }
+                game_phase += b.popcnt() as i32 * GAME_PHASE_INC[pc];
+            }
+        }
+    }
 
     let mg_score = mg[0] - mg[1];
     let eg_score = eg[0] - eg[1];
@@ -283,8 +284,8 @@ pub fn pesto_eval(board: &Board) -> (i32, (i32, i32)) {
 }
 
 fn doubled_pawns(board: &Board) -> i32 {
-    let white = board.white_pawn;
-    let black = board.black_pawn;
+    let white = board.white[0];
+    let black = board.black[0];
 
     let wpush = white << 8;
     let bpush = black >> 8;
@@ -300,8 +301,8 @@ fn isolated_pawns(board: &Board) -> i32 {
         let r = ((!FILES[7]) & e) >> 1;
         (occ & (l | r)) ^ occ
     };
-    let w = surround(board.white_pawn);
-    let b = surround(board.black_pawn);
+    let w = surround(board.white[0]);
+    let b = surround(board.black[0]);
     w.popcnt() as i32 - b.popcnt() as i32
 }
 

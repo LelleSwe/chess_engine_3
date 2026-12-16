@@ -64,6 +64,12 @@ pub fn uci() {
                         println!("Black castle: {}", engine.get_board().black_castle);
                         println!("En passant square: \n{}", engine.get_board().enp_square);
                     }
+                    "check" => {
+                        engine.ensure_movegen();
+                        let mg = engine.get_movegen().unwrap();
+                        println!("{}", mg.checkers);
+                        println!("{}", mg.threatened);
+                    }
                     "bitboard" => {
                         let bb = u64::from_str_radix(parts.next().unwrap(), 16).unwrap();
                         println!("{}", Bitboard::from(bb));
