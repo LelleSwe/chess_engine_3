@@ -1,5 +1,5 @@
 use crate::board::Square;
-use core::ops::{Shl, ShlAssign, Shr, ShrAssign};
+use core::ops::{Deref, DerefMut, Shl, ShlAssign, Shr, ShrAssign};
 use std::{
     fmt::Display,
     ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, BitXorAssign, Not},
@@ -174,6 +174,18 @@ impl Display for Bitboard {
             }
         }
         f.write_str(&out)
+    }
+}
+
+const impl Deref for Bitboard {
+    type Target = u64;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+const impl DerefMut for Bitboard {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.0
     }
 }
 

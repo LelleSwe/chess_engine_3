@@ -216,23 +216,26 @@ impl Engine {
                 return (1, 1);
             }
         }
-        let mut move_list = DefaultMoveList::new();
         let board = board;
         let movegen = MoveGen::new(&board);
-        movegen.generate_moves(&board, &mut move_list);
 
         if BULK {
             if depth == 1 {
                 if DEBUG {
+                    let mut move_list = DefaultMoveList::new();
+                    movegen.generate_moves(&board, &mut move_list);
                     for mov in move_list.iter() {
                         println!("{} - {}", mov, 1);
                     }
                 }
-                let len = move_list.len() as i64;
+
+                let len = movegen.count_moves(&board) as i64;
                 return (len, 1 + len);
             }
         }
 
+        let mut move_list = DefaultMoveList::new();
+        movegen.generate_moves(&board, &mut move_list);
         let mut tot = (0, 1);
         for mov in move_list.iter() {
             let mut new_board = board.clone();

@@ -1,6 +1,5 @@
 use core::prelude::v1::bench;
 
-use crate::movegen::HYPQUINMASKS;
 #[cfg(test)]
 use crate::{
     bitboard::Bitboard,
@@ -9,7 +8,7 @@ use crate::{
         Player::{self, *},
         Square::*,
     },
-    movegen::MoveGen,
+    movegen::{HYPQUINMASKS, MoveGen},
     moves::{DefaultMoveList, Move},
 };
 

@@ -631,16 +631,17 @@ impl MoveGen {
         ret
     }
 
-    pub fn rook_moves<T: MoveList, const PSEUDOLEGAL: bool>(
+    pub fn rook_moves<T: MoveList, const NO_PUSH: bool>(
         &self,
         board: &Board,
         move_list: &mut T,
         mask: Bitboard,
-    ) {
+    ) -> u64 {
         // if more than 2 checkers, then only king moves legal
         if self.checkcnt >= 2 {
-            return;
+            return 0;
         }
+        let mut count = 0;
         let rooks = board.get_rooks::<false>();
         let all = board.get_all();
 
@@ -653,18 +654,21 @@ impl MoveGen {
             let goto_comb = goto_comb.into_iter().reduce(|a, b| a | b).unwrap()
                 & !board.get_combineds::<false>();
 
-            let mut goto = match PSEUDOLEGAL {
-                false => self.pin_mask(rook, goto_comb),
-                true => goto_comb,
-            };
+            let mut goto = self.pin_mask(rook, goto_comb);
             if self.checkcnt != 0 {
                 goto &= self.checkers | self.checkslide;
             }
-            for to in goto & mask {
-                let mov = Move::new(Square::from(rook), Square::from(to));
-                move_list.push(mov);
+            let tot = goto & mask;
+            if !NO_PUSH {
+                for to in tot {
+                    let mov = Move::new(Square::from(rook), Square::from(to));
+                    move_list.push(mov);
+                }
+            } else {
+                count += tot.popcnt();
             }
         }
+        count as u64
     }
 
     pub fn bishop_attacks<const OPPONENT: bool>(&self, board: &Board) -> Bitboard {
@@ -685,16 +689,17 @@ impl MoveGen {
         ret
     }
 
-    pub fn bishop_moves<T: MoveList, const PSEUDOLEGAL: bool>(
+    pub fn bishop_moves<T: MoveList, const NO_PUSH: bool>(
         &self,
         board: &Board,
         move_list: &mut T,
         mask: Bitboard,
-    ) {
+    ) -> u64 {
         // if more than 2 checkers, then only king moves legal
         if self.checkcnt >= 2 {
-            return;
+            return 0;
         }
+        let mut count = 0;
         let bishops = board.get_bishops::<false>();
         let all = board.get_all();
 
@@ -707,18 +712,21 @@ impl MoveGen {
                 .unwrap()
                 & !board.get_combineds::<false>();
 
-            let mut goto = match PSEUDOLEGAL {
-                false => self.pin_mask(bishop, goto_comb),
-                true => goto_comb,
-            };
+            let mut goto = self.pin_mask(bishop, goto_comb);
             if self.checkcnt != 0 {
                 goto &= self.checkers | self.checkslide;
             }
-            for to in goto & mask {
-                let mov = Move::new(Square::from(bishop), Square::from(to));
-                move_list.push(mov);
+            let tot = goto & mask;
+            if !NO_PUSH {
+                for to in tot {
+                    let mov = Move::new(Square::from(bishop), Square::from(to));
+                    move_list.push(mov);
+                }
+            } else {
+                count += tot.popcnt();
             }
         }
+        count as u64
     }
 
     fn queen_attacks<const OPPONENT: bool>(&self, board: &Board) -> Bitboard {
@@ -745,16 +753,17 @@ impl MoveGen {
         ret
     }
 
-    pub fn queen_moves<T: MoveList, const PSEUDOLEGAL: bool>(
+    pub fn queen_moves<T: MoveList, const NO_PUSH: bool>(
         &self,
         board: &Board,
         move_list: &mut T,
         mask: Bitboard,
-    ) {
+    ) -> u64 {
         // if more than 2 checkers, then only king moves legal
         if self.checkcnt >= 2 {
-            return;
+            return 0;
         }
+        let mut count = 0;
         let queens = board.get_queens::<false>();
         let all = board.get_all();
 
@@ -773,18 +782,21 @@ impl MoveGen {
             let goto_comb = goto_comb.into_iter().reduce(|a, b| a | b).unwrap()
                 & !board.get_combineds::<false>();
 
-            let mut goto = match PSEUDOLEGAL {
-                false => self.pin_mask(queen, goto_comb),
-                true => goto_comb,
-            };
+            let mut goto = self.pin_mask(queen, goto_comb);
             if self.checkcnt != 0 {
                 goto &= self.checkers | self.checkslide;
             }
-            for to in goto & mask {
-                let mov = Move::new(Square::from(queen), Square::from(to));
-                move_list.push(mov);
+            let tot = goto & mask;
+            if !NO_PUSH {
+                for to in tot {
+                    let mov = Move::new(Square::from(queen), Square::from(to));
+                    move_list.push(mov);
+                }
+            } else {
+                count += tot.popcnt();
             }
         }
+        count as u64
     }
 
     pub fn knight_attacks<const OPPONENT: bool>(&self, board: &Board) -> Bitboard {
@@ -795,34 +807,39 @@ impl MoveGen {
         ret
     }
 
-    pub fn knight_moves<T: MoveList, const PSEUDOLEGAL: bool>(
+    pub fn knight_moves<T: MoveList, const NO_PUSH: bool>(
         &self,
         board: &Board,
         move_list: &mut T,
         mask: Bitboard,
-    ) {
+    ) -> u64 {
         // if more than 2 checkers, then only king moves legal
         if self.checkcnt >= 2 {
-            return;
+            return 0;
         }
+        let mut count = 0;
         let knights = board.get_knights::<false>();
         for knight in knights {
             let mut goto =
                 KNIGHT_ATTACKS[knight.bitscan_lsb() as usize] & !board.get_combineds::<false>();
 
-            match PSEUDOLEGAL {
-                true => (),
-                false => goto = self.pin_mask(knight, goto),
-            }
+            goto = self.pin_mask(knight, goto);
+
             if self.checkcnt != 0 {
                 goto &= self.checkers | self.checkslide;
             }
 
-            for to in goto & mask {
-                let mov = Move::new(knight.into(), to.into());
-                move_list.push(mov);
+            let tot = goto & mask;
+            if !NO_PUSH {
+                for to in tot {
+                    let mov = Move::new(knight.into(), to.into());
+                    move_list.push(mov);
+                }
+            } else {
+                count += tot.popcnt();
             }
         }
+        count as u64
     }
 
     pub fn pawn_attacks<const OPPONENT: bool>(&self, board: &Board) -> Bitboard {
@@ -837,15 +854,16 @@ impl MoveGen {
         ret.into()
     }
 
-    pub fn pawn_quiets<T: MoveList, const PSEUDOLEGAL: bool>(
+    pub fn pawn_quiets<T: MoveList, const NO_PUSH: bool>(
         &self,
         board: &Board,
         move_list: &mut T,
-    ) {
+    ) -> u64 {
         // if more than 2 checkers, then only king moves legal
         if self.checkcnt >= 2 {
-            return;
+            return 0;
         }
+        let mut count = 0;
         let all = board.white_combined | board.black_combined;
         if board.player == Player::White {
             let mut pawns = board.white[0] & !RANKS[6];
@@ -864,13 +882,18 @@ impl MoveGen {
                 double_push &= self.checkslide;
             }
 
-            for bb in single_push {
-                let sq = Square::from(bb);
-                move_list.push(Move::new((sq as u8 - 8).into(), sq));
-            }
-            for bb in double_push {
-                let sq = Square::from(bb);
-                move_list.push(Move::new((sq as u8 - 16).into(), sq));
+            if !NO_PUSH {
+                for bb in single_push {
+                    let sq = Square::from(bb);
+                    move_list.push(Move::new((sq as u8 - 8).into(), sq));
+                }
+                for bb in double_push {
+                    let sq = Square::from(bb);
+                    move_list.push(Move::new((sq as u8 - 16).into(), sq));
+                }
+            } else {
+                count += single_push.popcnt();
+                count += double_push.popcnt();
             }
         } else {
             let mut pawns = board.black[0] & !RANKS[1];
@@ -889,22 +912,33 @@ impl MoveGen {
                 double_push &= self.checkslide;
             }
 
-            for bb in single_push {
-                let sq = Square::from(bb);
-                move_list.push(Move::new((sq as u8 + 8).into(), sq));
-            }
-            for bb in double_push {
-                let sq = Square::from(bb);
-                move_list.push(Move::new((sq as u8 + 16).into(), sq));
+            if !NO_PUSH {
+                for bb in single_push {
+                    let sq = Square::from(bb);
+                    move_list.push(Move::new((sq as u8 + 8).into(), sq));
+                }
+                for bb in double_push {
+                    let sq = Square::from(bb);
+                    move_list.push(Move::new((sq as u8 + 16).into(), sq));
+                }
+            } else {
+                count += single_push.popcnt();
+                count += double_push.popcnt();
             }
         }
+        count as u64
     }
 
-    pub fn promotions<T: MoveList>(&self, board: &Board, move_list: &mut T) {
+    pub fn promotions<T: MoveList, const NO_PUSH: bool>(
+        &self,
+        board: &Board,
+        move_list: &mut T,
+    ) -> u64 {
         // if more than 2 checkers, then only king moves legal
         if self.checkcnt >= 2 {
-            return;
+            return 0;
         }
+        let mut count = 0;
         let pushes = if board.player.into() {
             &BLACK_PAWN_PUSHES
         } else {
@@ -940,23 +974,33 @@ impl MoveGen {
         };
         for pawn in board.get_pawns::<false>() & rank_prom {
             for att in get_mask(attacks, pawn) & board.get_combineds::<true>() {
-                promote_push(move_list, pawn.into(), att.into());
+                if !NO_PUSH {
+                    promote_push(move_list, pawn.into(), att.into());
+                } else {
+                    count += 4;
+                }
             }
             for pus in get_mask(pushes, pawn) & !board.get_all() {
-                promote_push(move_list, pawn.into(), pus.into());
+                if !NO_PUSH {
+                    promote_push(move_list, pawn.into(), pus.into());
+                } else {
+                    count += 4;
+                }
             }
         }
+        count
     }
 
-    pub fn pawn_captures<T: MoveList, const PSEUDOLEGAL: bool>(
+    pub fn pawn_captures<T: MoveList, const NO_PUSH: bool>(
         &self,
         board: &Board,
         move_list: &mut T,
-    ) {
+    ) -> u64 {
         // if more than 2 checkers, then only king moves legal
         if self.checkcnt >= 2 {
-            return;
+            return 0;
         }
+        let mut count = 0;
         let rank_prom = if board.player.into() {
             RANKS[1]
         } else {
@@ -971,9 +1015,13 @@ impl MoveGen {
                 pawns &= self.checkers;
             }
 
-            for pawn in pawns {
-                let sq = Square::from(pawn);
-                move_list.push(Move::new((sq as u8 - 9).into(), sq));
+            if !NO_PUSH {
+                for pawn in pawns {
+                    let sq = Square::from(pawn);
+                    move_list.push(Move::new((sq as u8 - 9).into(), sq));
+                }
+            } else {
+                count += pawns.popcnt();
             }
 
             let mut pawns = board.white[0] & !FILES[0] & !rank_prom;
@@ -984,9 +1032,13 @@ impl MoveGen {
                 pawns &= self.checkers;
             }
 
-            for pawn in pawns {
-                let sq = Square::from(pawn);
-                move_list.push(Move::new((sq as u8 - 7).into(), sq));
+            if !NO_PUSH {
+                for pawn in pawns {
+                    let sq = Square::from(pawn);
+                    move_list.push(Move::new((sq as u8 - 7).into(), sq));
+                }
+            } else {
+                count += pawns.popcnt();
             }
         } else {
             let mut pawns = board.black[0] & !FILES[7] & !rank_prom;
@@ -997,9 +1049,13 @@ impl MoveGen {
                 pawns &= self.checkers;
             }
 
-            for pawn in pawns {
-                let sq = Square::from(pawn);
-                move_list.push(Move::new((sq as u8 + 7).into(), sq));
+            if !NO_PUSH {
+                for pawn in pawns {
+                    let sq = Square::from(pawn);
+                    move_list.push(Move::new((sq as u8 + 7).into(), sq));
+                }
+            } else {
+                count += pawns.popcnt();
             }
 
             let mut pawns = board.black[0] & !FILES[0] & !rank_prom;
@@ -1010,9 +1066,13 @@ impl MoveGen {
                 pawns &= self.checkers;
             }
 
-            for pawn in pawns {
-                let sq = Square::from(pawn);
-                move_list.push(Move::new((sq as u8 + 9).into(), sq));
+            if !NO_PUSH {
+                for pawn in pawns {
+                    let sq = Square::from(pawn);
+                    move_list.push(Move::new((sq as u8 + 9).into(), sq));
+                }
+            } else {
+                count += pawns.popcnt();
             }
         }
 
@@ -1094,23 +1154,34 @@ impl MoveGen {
                     break 'may_passant;
                 }
 
-                let mov = Move::new(pawn.into(), board.enp_square.into());
-                move_list.push(mov);
+                if !NO_PUSH {
+                    let mov = Move::new(pawn.into(), board.enp_square.into());
+                    move_list.push(mov);
+                } else {
+                    count += 1;
+                }
             }
         }
+        count as u64
     }
-    pub fn pawn_moves<T: MoveList, const PSEUDOLEGAL: bool>(
+    pub fn pawn_moves<T: MoveList, const NO_PUSH: bool>(
         &self,
         board: &Board,
         move_list: &mut T,
-    ) {
+    ) -> u64 {
+        let mut count = 0;
         // only cost like 6ns to do this instead of code duplication
-        self.pawn_quiets::<T, PSEUDOLEGAL>(board, move_list);
-        self.pawn_captures::<T, PSEUDOLEGAL>(board, move_list);
-        self.promotions(board, move_list);
+        count += self.pawn_quiets::<T, NO_PUSH>(board, move_list);
+        count += self.pawn_captures::<T, NO_PUSH>(board, move_list);
+        count += self.promotions::<T, NO_PUSH>(board, move_list);
+        count
     }
 
-    fn castle_moves<T: MoveList, const PSEUDOLEGAL: bool>(&self, board: &Board, move_list: &mut T) {
+    fn castle_moves<T: MoveList, const NO_PUSH: bool>(
+        &self,
+        board: &Board,
+        move_list: &mut T,
+    ) -> u64 {
         const WHITE_SHORT: Bitboard = Bitboard::from(Square::F1) | Bitboard::from(Square::G1);
         const WHITE_LONG: Bitboard =
             Bitboard::from(Square::B1) | Bitboard::from(Square::C1) | Bitboard::from(Square::D1);
@@ -1120,8 +1191,9 @@ impl MoveGen {
 
         // if more than 2 checkers, then only king moves legal
         if self.checkcnt >= 2 {
-            return;
+            return 0;
         }
+        let mut count = 0;
         'castle: {
             if board.player.into() {
                 if board.black_castle == Castle::NoCastle {
@@ -1132,8 +1204,12 @@ impl MoveGen {
                     && (board.get_all() & BLACK_SHORT == Bitboard(0))
                     && (self.threatened & (BLACK_SHORT | board.black[5]) == Bitboard(0))
                 {
-                    let mov = Move::new(Square::E8, Square::G8);
-                    move_list.push(mov);
+                    if !NO_PUSH {
+                        let mov = Move::new(Square::E8, Square::G8);
+                        move_list.push(mov);
+                    } else {
+                        count += 1;
+                    }
                 }
                 if board.black_castle.has_long()
                     && (board.get_all() & BLACK_LONG == Bitboard(0))
@@ -1141,8 +1217,12 @@ impl MoveGen {
                         & ((BLACK_LONG & !Bitboard::from(Square::B8)) | board.black[5])
                         == Bitboard(0))
                 {
-                    let mov = Move::new(Square::E8, Square::C8);
-                    move_list.push(mov);
+                    if !NO_PUSH {
+                        let mov = Move::new(Square::E8, Square::C8);
+                        move_list.push(mov);
+                    } else {
+                        count += 1;
+                    }
                 }
             } else {
                 if board.white_castle == Castle::NoCastle {
@@ -1152,8 +1232,12 @@ impl MoveGen {
                     && (board.get_all() & WHITE_SHORT == Bitboard(0))
                     && (self.threatened & (WHITE_SHORT | board.white[5]) == Bitboard(0))
                 {
-                    let mov = Move::new(Square::E1, Square::G1);
-                    move_list.push(mov);
+                    if !NO_PUSH {
+                        let mov = Move::new(Square::E1, Square::G1);
+                        move_list.push(mov);
+                    } else {
+                        count += 1;
+                    }
                 }
                 if board.white_castle.has_long()
                     && (board.get_all() & WHITE_LONG == Bitboard(0))
@@ -1161,11 +1245,16 @@ impl MoveGen {
                         & ((WHITE_LONG & !Bitboard::from(Square::B1)) | board.white[5])
                         == Bitboard(0))
                 {
-                    let mov = Move::new(Square::E1, Square::C1);
-                    move_list.push(mov);
+                    if !NO_PUSH {
+                        let mov = Move::new(Square::E1, Square::C1);
+                        move_list.push(mov);
+                    } else {
+                        count += 1;
+                    }
                 }
             }
         }
+        count as u64
     }
 
     pub fn king_attacks<const OPPONENT: bool>(&self, board: &Board) -> Bitboard {
@@ -1173,17 +1262,23 @@ impl MoveGen {
     }
 
     // this will be complicated :P
-    pub fn king_moves<T: MoveList, const PSEUDOLEGAL: bool>(
+    pub fn king_moves<T: MoveList, const NO_PUSH: bool>(
         &self,
         board: &Board,
         move_list: &mut T,
         mask: Bitboard,
-    ) {
+    ) -> u64 {
         let king = board.get_kings::<false>().bitscan_lsb() as u8;
         let att = KING_ATTACKS[king as usize] & !self.threatened & !board.get_combineds::<false>();
-        for to in att & mask {
-            let mov = Move::new(king.into(), to.into());
-            move_list.push(mov);
+        let tot = att & mask;
+        if !NO_PUSH {
+            for to in tot {
+                let mov = Move::new(king.into(), to.into());
+                move_list.push(mov);
+            }
+            0
+        } else {
+            tot.popcnt() as u64
         }
     }
 
@@ -1552,7 +1647,7 @@ impl MoveGen {
         self.queen_moves::<T, false>(board, move_list, mask);
         self.bishop_moves::<T, false>(board, move_list, mask);
         // technically not capture, but is noisy so whatever
-        self.promotions(board, move_list);
+        self.promotions::<T, false>(board, move_list);
     }
     pub fn generate_quiets<T: MoveList>(&self, board: &Board, move_list: &mut T) {
         let mask = (!board.get_combineds::<true>()) & Bitboard::full();
@@ -1563,5 +1658,19 @@ impl MoveGen {
         self.queen_moves::<T, false>(board, move_list, mask);
         self.bishop_moves::<T, false>(board, move_list, mask);
         self.castle_moves::<T, false>(board, move_list);
+    }
+
+    pub fn count_moves(&self, board: &Board) -> u64 {
+        let move_list = &mut DefaultMoveList::new();
+        let mask = Bitboard::full();
+        let mut count = 0;
+        count += self.pawn_moves::<_, true>(board, move_list);
+        count += self.rook_moves::<_, true>(board, move_list, mask);
+        count += self.knight_moves::<_, true>(board, move_list, mask);
+        count += self.king_moves::<_, true>(board, move_list, mask);
+        count += self.queen_moves::<_, true>(board, move_list, mask);
+        count += self.bishop_moves::<_, true>(board, move_list, mask);
+        count += self.castle_moves::<_, true>(board, move_list);
+        count
     }
 }
