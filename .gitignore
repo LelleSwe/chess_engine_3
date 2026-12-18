@@ -21,3 +21,4 @@ huh.bullet
 *.tar.gz
 /ignore*
 /_src
+/beans_weights.txt

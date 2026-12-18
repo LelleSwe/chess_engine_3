@@ -13,14 +13,14 @@ fn _eval(board: &Board) -> i32 {
     let material_white = board
         .white
         .iter()
-        .zip(0..5)
+        .zip(MATERIALS.iter())
         .map(|e| e.0.popcnt() as i32 * e.1)
         .reduce(|e, acc| e + acc)
         .unwrap();
     let material_black = board
         .black
         .iter()
-        .zip(0..5)
+        .zip(MATERIALS.iter())
         .map(|e| e.0.popcnt() as i32 * e.1)
         .reduce(|e, acc| e + acc)
         .unwrap();
@@ -311,7 +311,7 @@ pub fn eval(movegen: &MoveGen, board: &Board) -> i32 {
         Player::White => 1,
         Player::Black => -1,
     };
-    let (pesto, (mg_phase, eg_phase)) = pesto_eval(board);
+    let (pesto, (_mg_phase, _eg_phase)) = pesto_eval(board);
     let mobility = movegen.get_attacks::<false>(board).popcnt() as i32
         - movegen.get_attacks::<true>(board).popcnt() as i32;
 

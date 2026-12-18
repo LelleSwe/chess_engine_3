@@ -6,7 +6,6 @@ use core::iter::from_fn;
 use core::{error::Error, iter::Iterator};
 use std::collections::HashSet;
 use std::fs;
-use std::io::stdout;
 use std::panic::AssertUnwindSafe;
 use std::panic::catch_unwind;
 use std::time::Instant;
@@ -497,7 +496,7 @@ pub struct VFStat {
 }
 
 const PRINT_GAMES: bool = false;
-const RANDOM_FEN: bool = true;
+const RANDOM_FEN: bool = false;
 impl VFStat {
     pub fn new(path: &str) -> Self {
         Self {
@@ -567,7 +566,7 @@ impl VFStat {
                 println!("covered {} / {} bytes, {:02}%", covered, init_len, percent);
                 start = now;
             }
-            if pulled_pos % 65536 == 0 && pulled_pos / 65536 < 51 {
+            if RANDOM_FEN && pulled_pos % 65536 == 0 && pulled_pos / 65536 < 51 {
                 let mut out = String::new();
                 board.to_fen(&mut out).unwrap();
                 println!("{}", out);
@@ -582,7 +581,7 @@ impl VFStat {
                     Err(_) => return None,
                 };
                 if PRINT_GAMES && pulled_games < 10 {
-                    println!("{}", game);
+                    // println!("{}", game);
                 }
                 streamer = &streamer[adv..];
                 current = Some(game);
@@ -598,6 +597,13 @@ impl VFStat {
             if wtf.is_some()
                 && let Some(&(mov, score)) = wtf.as_ref().unwrap().get(idx)
             {
+                if PRINT_GAMES && pulled_games < 5 && current.is_some() {
+                    let mut out = String::new();
+                    board.to_fen(&mut out).unwrap();
+                    // if score.abs() > 30_000 {
+                    println!("{} ({})", out, score);
+                    // }
+                }
                 idx += 1;
                 board.make_move(mov);
                 let outcome = current.as_ref().unwrap().outcome;

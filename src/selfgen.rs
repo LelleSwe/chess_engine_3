@@ -2,8 +2,6 @@ use std::fs::{File, OpenOptions};
 use std::io::{BufRead, BufReader, BufWriter, Write};
 use std::iter;
 use std::mem;
-use std::panic::AssertUnwindSafe;
-use std::panic::catch_unwind;
 use std::random::random;
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering::Relaxed;
@@ -17,7 +15,7 @@ use crate::movegen::is_legal;
 use crate::moves::{DefaultMoveList, MoveList};
 use crate::viriformat::*;
 use crate::zobrist::next;
-use crate::{board::Board, engine::Engine, moves::Move};
+use crate::{board::Board, engine::Engine};
 
 pub struct SelfGen {
     pub open_seeds: Vec<u64>,
@@ -56,7 +54,7 @@ impl SelfGen {
         opening: &str,
         threads: usize,
         seed: Option<u64>,
-        seed_store: Option<&str>,
+        _seed_store: Option<&str>,
         adj_draw: Option<(i32, i32, i32)>,
         adj_win: Option<(i32, i32, i32)>,
     ) -> Result<Self, Box<dyn Error>> {
@@ -251,8 +249,6 @@ impl SelfGen {
                 continue 'aaaaa;
             }
 
-            let mut best_score = 0;
-            let mut best_move = Move::null();
             // let mut max_loop = 5;
             let outcome = loop {
                 stm.ensure_movegen();
@@ -373,8 +369,6 @@ impl SelfGen {
                     // eprintln!("triggered illegal fail");
                     continue 'aaaaa;
                 }
-                best_move = mov;
-                best_score = score;
                 {
                     let mut move_list = DefaultMoveList::new();
                     stm.ensure_movegen();
@@ -389,7 +383,7 @@ impl SelfGen {
                 }
                 stm.make_move(mov);
                 nstm.make_move(mov);
-                game.add_ms(best_move, best_score as i16);
+                game.add_ms(mov, score as i16);
                 mem::swap(&mut stm, &mut nstm);
             };
 

@@ -1,15 +1,12 @@
-use crate::{
-    bitboard::Bitboard,
-    board::{self, *},
-    moves::Move,
-};
+#[cfg(test)]
+use crate::{bitboard::Bitboard, board::*, moves::Move};
 
 #[test]
 pub fn move_piece() {
     let mut board = Board::default();
     let mov = Move::new(Square::E2, Square::E4);
-    let from = Bitboard::from(mov.from_sq());
-    let to = Bitboard::from(mov.to_sq());
+    // let from = Bitboard::from(mov.from_sq());
+    // let to = Bitboard::from(mov.to_sq());
 
     board.make_move(mov);
 
@@ -91,14 +88,14 @@ pub fn white_castle_short() {
 pub fn bitboard_iter() {
     {
         let bb = Bitboard(0);
-        for pos in bb {
+        for _ in bb {
             assert!(false);
         }
     }
     {
         let bb = Bitboard(13);
         let mut counter = 0;
-        for pos in bb {
+        for _ in bb {
             counter += 1;
         }
         assert_eq!(3, counter);

@@ -1,5 +1,5 @@
 use core::{
-    fmt::{Debug, Display, Write},
+    fmt::{Debug, Display},
     iter::Iterator,
     ops::Index,
 };

@@ -1,12 +1,10 @@
 use core::{
     convert::{From, Into},
-    ffi::VaList,
     iter::Iterator,
     option::Option,
 };
 
 use crate::{
-    arrayvec::ArrayVec,
     bitboard::Bitboard,
     board::{ANTI_DIAGONALS, Board, Castle, DIAGONALS, FILES, Piece, Player, RANKS, Square},
     moves::{DefaultMoveList, Move, MoveList},
@@ -417,72 +415,6 @@ impl MoveGen {
                     };
                 }
             }
-        }
-    }
-
-    fn gen_king_pinned_checked(&mut self, board: &Board) {
-        let (bishops, rooks, queens, combined) = (
-            board.get_bishops::<true>(),
-            board.get_rooks::<true>(),
-            board.get_queens::<true>(),
-            board.get_combineds::<false>(),
-        );
-        let king_bb = board.get_kings::<false>();
-        let king_sq = Square::from(king_bb);
-        let mut occ = board.get_all() & !king_bb;
-
-        let p0 =
-            Self::hyperbola_quintessence(occ, king_bb, HYPQUINMASKS[king_sq as usize].diagonal)
-                | Self::hyperbola_quintessence(
-                    occ,
-                    king_bb,
-                    HYPQUINMASKS[king_sq as usize].anti_diagonal,
-                )
-                | Self::hyperbola_quintessence(occ, king_bb, HYPQUINMASKS[king_sq as usize].file)
-                | Self::hyperbola_quintessence_rank(
-                    occ,
-                    king_bb,
-                    HYPQUINMASKS[king_sq as usize].rank,
-                );
-        let potpin = p0 & combined;
-        occ ^= potpin;
-
-        let p1d =
-            Self::hyperbola_quintessence(occ, king_bb, HYPQUINMASKS[king_sq as usize].diagonal)
-                & (bishops | queens);
-        for pin in p1d & potpin {
-            self.diag_pin |= BETWEEN_SQUARES[king_sq as usize][pin.bitscan_lsb() as usize];
-            self.checkers |= pin;
-            self.checkcnt += 1;
-            self.pinned |= BETWEEN_SQUARES[king_sq as usize][pin.bitscan_lsb() as usize] & potpin;
-        }
-        let p1a = Self::hyperbola_quintessence(
-            occ,
-            king_bb,
-            HYPQUINMASKS[king_sq as usize].anti_diagonal,
-        ) & (bishops | queens);
-        for pin in p1a & potpin {
-            self.anti_pin |= BETWEEN_SQUARES[king_sq as usize][pin.bitscan_lsb() as usize];
-            self.checkers |= pin;
-            self.checkcnt += 1;
-            self.pinned |= BETWEEN_SQUARES[king_sq as usize][pin.bitscan_lsb() as usize] & potpin;
-        }
-        let p1f = Self::hyperbola_quintessence(occ, king_bb, HYPQUINMASKS[king_sq as usize].file)
-            & (rooks | queens);
-        for pin in p1f & potpin {
-            self.file_pin |= BETWEEN_SQUARES[king_sq as usize][pin.bitscan_lsb() as usize];
-            self.checkers |= pin;
-            self.checkcnt += 1;
-            self.pinned |= BETWEEN_SQUARES[king_sq as usize][pin.bitscan_lsb() as usize] & potpin;
-        }
-        let p1r =
-            Self::hyperbola_quintessence_rank(occ, king_bb, HYPQUINMASKS[king_sq as usize].rank)
-                & (rooks | queens);
-        for pin in p1r & potpin {
-            self.rank_pin |= BETWEEN_SQUARES[king_sq as usize][pin.bitscan_lsb() as usize];
-            self.checkers |= pin;
-            self.checkcnt += 1;
-            self.pinned |= BETWEEN_SQUARES[king_sq as usize][pin.bitscan_lsb() as usize] & potpin;
         }
     }
 

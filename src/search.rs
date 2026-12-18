@@ -22,7 +22,7 @@ pub const CHECKMATE: i32 = -32_000;
 
 pub const MAX_PLIES: usize = 1024;
 pub struct SearchData {
-    pub hh: HistoryData,
+    pub hh: Box<HistoryData>,
     pub stack: Vec<SearchNode>,
 }
 
@@ -676,8 +676,10 @@ pub struct PVTable {
 }
 
 impl PVTable {
-    pub fn new(multi_pv: usize) -> Self {
-        Self {
+    // never inline otherwise lto=fat collides with other and pre-box stack overflows
+    #[inline(never)]
+    pub fn new(multi_pv: usize) -> Box<Self> {
+        Box::new(Self {
             inner: [[Move::null(); MAXPVSIZE]; MAXPVSIZE],
             len: [1; MAXPVSIZE],
             multi_count: multi_pv,
@@ -685,7 +687,7 @@ impl PVTable {
             multi_len: [0; MAX_PVS],
             multi_scores: [0; MAX_PVS],
             multi_filled: 0,
-        }
+        })
     }
 
     pub fn push(&mut self, mov: Move, plies: usize) {
@@ -838,9 +840,11 @@ impl SearchNode {
 }
 
 impl SearchData {
+    // never inline otherwise lto=fat collides with other and pre-box stack overflows
+    #[inline(never)]
     pub fn new() -> Self {
         Self {
-            hh: HistoryData::new(),
+            hh: Box::new(HistoryData::new()),
             stack: vec![SearchNode::default(); SDIDXOFFSET + 1],
         }
     }

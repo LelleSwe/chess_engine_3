@@ -1,16 +1,12 @@
 use core::iter::Iterator;
 use std::{
     hash::{BuildHasher, Hasher},
-    ops::{BitXor, BitXorAssign, Shl},
+    ops::{BitXor, BitXorAssign},
 };
 
 use crate::{
     bitboard::Bitboard,
-    board::{
-        Board,
-        Piece::{self, *},
-        Player,
-    },
+    board::{Board, Piece, Player},
 };
 
 #[inline]
@@ -179,7 +175,7 @@ impl Hasher for IdHash {
         self.0 as u64
     }
 
-    fn write(&mut self, bytes: &[u8]) {
+    fn write(&mut self, _bytes: &[u8]) {
         unimplemented!()
     }
 

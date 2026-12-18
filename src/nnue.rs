@@ -12,6 +12,8 @@ const SCALE: i32 = 400;
 const QA: i32 = 255;
 const QB: i32 = 64;
 
+// pub const CONST_NNUE: NNUE = unsafe { transmute(*include_bytes!("../nets/gen3t6_512hl.bin")) };
+// pub const CONST_NNUE: NNUE = unsafe { transmute(*include_bytes!("../nets/beans.bin")) };
 pub const CONST_NNUE: NNUE = unsafe { transmute(*include_bytes!("../nets/288m_test3_64hl.bin")) };
 
 #[repr(C)]

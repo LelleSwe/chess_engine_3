@@ -1,11 +1,14 @@
 use core::prelude::v1::bench;
 
-use crate::{board::Player, moves::Move};
 #[cfg(test)]
 use crate::{
-    board::{Board, Player::*, Square::*},
+    board::{
+        Board,
+        Player::{self, *},
+        Square::*,
+    },
     movegen::MoveGen,
-    moves::{DefaultMoveList, MoveList},
+    moves::{DefaultMoveList, Move},
 };
 
 extern crate test;

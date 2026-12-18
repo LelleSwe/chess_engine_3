@@ -12,8 +12,8 @@ use crate::{
     eval::eval,
     moves::Move,
     search::{MAX_PVS, USE_NNUE},
-    selfgen::{self, SelfGen},
-    viriformat::{Game, VFStat, pretty_print_list},
+    selfgen::SelfGen,
+    viriformat::{Game, VFStat},
 };
 
 pub fn uci() {
@@ -209,12 +209,13 @@ pub fn uci() {
                 }
                 let (start, end);
                 start = Instant::now();
+                let board = engine.get_board().clone();
                 // println!("perfting with debug enabled: {} on depth {}", debug, depth);
                 let tot = match (debug, bulk) {
-                    (true, true) => engine.perft::<true, true>(depth),
-                    (true, false) => engine.perft::<true, false>(depth),
-                    (false, true) => engine.perft::<false, true>(depth),
-                    (false, false) => engine.perft::<false, false>(depth),
+                    (true, true) => Engine::perft::<true, true>(board, depth),
+                    (true, false) => Engine::perft::<true, false>(board, depth),
+                    (false, true) => Engine::perft::<false, true>(board, depth),
+                    (false, false) => Engine::perft::<false, false>(board, depth),
                 };
                 println!("{}", tot.0);
                 if time {
@@ -260,7 +261,7 @@ pub fn uci() {
             "datagen" => {
                 let mut softnodes = "";
                 let mut hardnodes = "";
-                let mut games = 0;
+                let mut _games = 0;
                 let mut out = "";
                 let mut book = "";
                 let mut seed = None;
@@ -271,7 +272,7 @@ pub fn uci() {
                 let mut adj_win = None;
                 while let Some(arg) = parts.next() {
                     let _ = match arg {
-                        "games" => games = parts.next().unwrap().trim().parse().unwrap(),
+                        "games" => _games = parts.next().unwrap().trim().parse().unwrap(),
                         "softnodes" => softnodes = parts.next().unwrap(),
                         "hardnodes" => hardnodes = parts.next().unwrap(),
                         "out" => out = parts.next().unwrap(),

@@ -1,4 +1,3 @@
-use core::iter::Iterator;
 use std::time::{Duration, Instant};
 
 use crate::board::Player;

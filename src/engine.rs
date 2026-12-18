@@ -1,4 +1,4 @@
-use core::{iter::Iterator, mem::size_of};
+use core::{clone::Clone, iter::Iterator, mem::size_of};
 use std::{collections::HashMap, random::random};
 
 use crate::{
@@ -58,7 +58,7 @@ impl Engine {
             tt: TranspositionTable::new(1 << 16),
             repeat: HashMap::with_hasher(IdHash::new()),
 
-            pv_table: Box::new(PVTable::new(1)),
+            pv_table: PVTable::new(1),
 
             movescores: ArrayVec::new(),
             init_board: Board::default(),
@@ -210,17 +210,16 @@ impl Engine {
         *self.repeat.get(&self.get_board().hash).unwrap_or(&0) >= 2
     }
 
-    pub fn perft<const DEBUG: bool, const BULK: bool>(&mut self, depth: u32) -> (i64, i64) {
+    pub fn perft<const DEBUG: bool, const BULK: bool>(board: Board, depth: u32) -> (i64, i64) {
         if !BULK {
             if depth == 0 {
                 return (1, 1);
             }
         }
         let mut move_list = DefaultMoveList::new();
-        self.ensure_movegen();
-        let movegen = self.get_movegen().unwrap();
-        let board = &self.boards[self.ply_count];
-        movegen.generate_moves(board, &mut move_list);
+        let board = board;
+        let movegen = MoveGen::new(&board);
+        movegen.generate_moves(&board, &mut move_list);
 
         if BULK {
             if depth == 1 {
@@ -236,9 +235,9 @@ impl Engine {
 
         let mut tot = (0, 1);
         for mov in move_list.iter() {
-            self.make_move(*mov);
-            let res = self.perft::<false, BULK>(depth - 1);
-            self.undo_move();
+            let mut new_board = board.clone();
+            new_board.make_move(*mov);
+            let res = Self::perft::<false, BULK>(new_board, depth - 1);
             if DEBUG {
                 println!("{} - {}", mov, res.0);
             }

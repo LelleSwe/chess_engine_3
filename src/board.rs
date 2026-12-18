@@ -8,7 +8,6 @@ use std::{
     ops::{BitAnd, BitOr, Not},
 };
 
-use crate::moves::DefaultMoveList;
 use crate::{bitboard::*, moves::Move, zobrist::Zobrist};
 
 pub const RANKS: [Bitboard; 8] = {
@@ -560,6 +559,9 @@ impl Board {
 
         self.player = !self.player;
         self.hash.flip_player();
+        if self.player == Player::White {
+            self.fmove += 1;
+        }
 
         self
     }
@@ -683,7 +685,8 @@ impl Board {
         board.move50 = halfm;
 
         // move_count
-        // skipped! :P
+        let fm = u16::from_str_radix(move_count, 10).unwrap();
+        board.fmove = fm;
 
         board.regen_hash();
         board
@@ -990,10 +993,4 @@ impl Hash for Board {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
         state.write_u64(self.hash.0);
     }
-}
-
-#[test]
-pub fn to_from_fen_gives_same() {
-    let mut mvl = DefaultMoveList::new();
-    let mut board = Board::default();
 }

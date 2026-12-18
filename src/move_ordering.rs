@@ -182,7 +182,6 @@ impl MoveKind {
 enum Stage {
     TT,
     GoodCapture,
-    Killer,
     Quiet,
     BadCapture,
     Done,
@@ -206,7 +205,7 @@ pub struct MultiList {
 }
 
 impl MoveList for MultiList {
-    fn get(&self, idx: usize) -> Move {
+    fn get(&self, _idx: usize) -> Move {
         panic!("undefined op");
         // self.arr.get(idx).mov
     }
