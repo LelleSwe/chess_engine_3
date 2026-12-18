@@ -6,7 +6,8 @@
     const_ops,
     derive_const,
     test,
-    random
+    random,
+    portable_simd
 )]
 
 use crate::uci::uci;

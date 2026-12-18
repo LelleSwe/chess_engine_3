@@ -130,8 +130,6 @@ mod __ {
         let black_pin = MoveGen::pin_idea(&board, board.black[5].into(), Player::Black);
         let wb_pin = (white_pin, black_pin);
 
-        let eval = MoveGen::see(&board, wb_pin, mov);
-        assert_eq!(100, eval);
         let eval_thres = MoveGen::see_threshold(&board, wb_pin, mov, 100);
         assert!(eval_thres);
         let eval_thres = MoveGen::see_threshold(&board, wb_pin, mov, 101);
@@ -148,8 +146,6 @@ mod __ {
         let black_pin = MoveGen::pin_idea(&board, board.black[5].into(), Player::Black);
         let wb_pin = (white_pin, black_pin);
 
-        let eval = MoveGen::see(&board, wb_pin, mov);
-        assert_eq!(100, eval);
         let eval_thres = MoveGen::see_threshold(&board, wb_pin, mov, 100);
         assert!(eval_thres);
         let eval_thres = MoveGen::see_threshold(&board, wb_pin, mov, 101);
@@ -166,8 +162,6 @@ mod __ {
         let black_pin = MoveGen::pin_idea(&board, board.black[5].into(), Player::Black);
         let wb_pin = (white_pin, black_pin);
 
-        let eval = MoveGen::see(&board, wb_pin, mov);
-        assert_eq!(-200, eval);
         let eval_thres = MoveGen::see_threshold(&board, wb_pin, mov, -200);
         assert!(eval_thres);
         let eval_thres = MoveGen::see_threshold(&board, wb_pin, mov, -199);
@@ -184,8 +178,6 @@ mod __ {
         let black_pin = MoveGen::pin_idea(&board, board.black[5].into(), Player::Black);
         let wb_pin = (white_pin, black_pin);
 
-        let eval = MoveGen::see(&board, wb_pin, mov);
-        assert_eq!(100, eval);
         let eval_thres = MoveGen::see_threshold(&board, wb_pin, mov, 100);
         assert!(eval_thres);
         let eval_thres = MoveGen::see_threshold(&board, wb_pin, mov, 101);
@@ -201,8 +193,6 @@ mod __ {
         let black_pin = MoveGen::pin_idea(&board, board.black[5].into(), Player::Black);
         let wb_pin = (white_pin, black_pin);
 
-        let eval = MoveGen::see(&board, wb_pin, mov);
-        assert_eq!(0, eval);
         let eval_thres = MoveGen::see_threshold(&board, wb_pin, mov, 0);
         assert!(eval_thres);
         let eval_thres = MoveGen::see_threshold(&board, wb_pin, mov, 1);
@@ -219,8 +209,6 @@ mod __ {
         let black_pin = MoveGen::pin_idea(&board, board.black[5].into(), Player::Black);
         let wb_pin = (white_pin, black_pin);
 
-        let eval = MoveGen::see(&board, wb_pin, mov);
-        assert_eq!(100, eval);
         let eval_thres = MoveGen::see_threshold(&board, wb_pin, mov, 100);
         assert!(eval_thres);
         let eval_thres = MoveGen::see_threshold(&board, wb_pin, mov, 101);
@@ -237,8 +225,6 @@ mod __ {
         let black_pin = MoveGen::pin_idea(&board, board.black[5].into(), Player::Black);
         let wb_pin = (white_pin, black_pin);
 
-        let eval = MoveGen::see(&board, wb_pin, mov);
-        assert_eq!(0, eval);
         let eval_thres = MoveGen::see_threshold(&board, wb_pin, mov, 0);
         assert!(eval_thres);
         let eval_thres = MoveGen::see_threshold(&board, wb_pin, mov, 1);
@@ -255,8 +241,6 @@ mod __ {
         let black_pin = MoveGen::pin_idea(&board, board.black[5].into(), Player::Black);
         let wb_pin = (white_pin, black_pin);
 
-        let eval = MoveGen::see(&board, wb_pin, mov);
-        assert_eq!(0, eval);
         let eval_thres = MoveGen::see_threshold(&board, wb_pin, mov, 0);
         assert!(eval_thres);
         let eval_thres = MoveGen::see_threshold(&board, wb_pin, mov, 1);
@@ -273,8 +257,6 @@ mod __ {
         let black_pin = MoveGen::pin_idea(&board, board.black[5].into(), Player::Black);
         let wb_pin = (white_pin, black_pin);
 
-        let eval = MoveGen::see(&board, wb_pin, mov);
-        assert_eq!(300, eval);
         let eval_thres = MoveGen::see_threshold(&board, wb_pin, mov, 300);
         assert!(eval_thres);
         let eval_thres = MoveGen::see_threshold(&board, wb_pin, mov, 301);

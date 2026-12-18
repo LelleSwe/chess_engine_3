@@ -1,7 +1,7 @@
-use core::{
-    convert::{From, Into},
+use std::{
     iter::Iterator,
     option::Option,
+    simd::{prelude::SimdUint, u64x2, u64x4},
 };
 
 use crate::{
@@ -338,6 +338,110 @@ impl MoveGen {
     /// sets internal bitboards for threatened squares, pinned pieces and checking pieces.
     /// Only for sliding pieces. Also kinda breaks SRP to have all in one function, but saves on
     /// hyperbola_quintessence calls so idk let's do it that way
+    fn gen_king_pinned_checked_threatened(&mut self, board: &Board) {
+        let king_bb = board.get_kings::<false>();
+        // otherwise the king can "block" a sliding
+        // piece attack against a square behind it,
+        // thinking it's a legal escape route
+        let occ = board.get_all() & !king_bb;
+        let king = Square::from(king_bb);
+
+        let diagmask = HYPQUINMASKS[king as usize].diagonal;
+        let antimask = HYPQUINMASKS[king as usize].anti_diagonal;
+        let rankmask = HYPQUINMASKS[king as usize].rank;
+        let filemask = HYPQUINMASKS[king as usize].file;
+        let (ropm, rs) = Self::pre_hyprank(occ, king_bb, rankmask);
+        let mut king_rays = Self::hyperbola4(
+            [occ, occ, occ, ropm.0],
+            [king_bb, king_bb, king_bb, ropm.1],
+            [diagmask, antimask, filemask, ropm.2],
+        );
+        king_rays[3] = Self::post_hyprank(king_rays[3], rs);
+
+        let (king_diag, king_anti, king_file, king_rank) =
+            (king_rays[0], king_rays[1], king_rays[2], king_rays[3]);
+
+        // tested both, and for some reason baking the queens into rooks/bishops instead of running
+        // it on it's own with hyperbola4 is faster.
+        // Maybe instruction cache is doing something?
+        // Was 184m -> 189m nps.
+        for rook_bb in board.get_rooks::<true>() | board.get_queens::<true>() {
+            let rook_pos = Square::from(rook_bb);
+            let rankmask = HYPQUINMASKS[rook_pos as usize].rank;
+            let filemask = HYPQUINMASKS[rook_pos as usize].file;
+
+            let (ropm, rs) = Self::pre_hyprank(occ, rook_bb, rankmask);
+            let mut rook_rays =
+                Self::hyperbola2([occ, ropm.0], [rook_bb, ropm.1], [filemask, ropm.2]);
+            rook_rays[1] = Self::post_hyprank(rook_rays[1], rs);
+            let (rook_file, rook_rank) = (rook_rays[0], rook_rays[1]);
+
+            let comb_file = rook_file & king_file;
+            let comb_rank = rook_rank & king_rank;
+
+            self.threatened |= rook_file;
+            self.threatened |= rook_rank;
+            if (rook_file & king_bb).into() {
+                self.checkers |= rook_bb;
+                self.checkslide |=
+                    rook_file & king_file & BETWEEN_SQUARES[king as usize][rook_pos as usize];
+                self.checkcnt += 1;
+            }
+            if (rook_rank & king_bb).into() {
+                self.checkers |= rook_bb;
+                self.checkslide |=
+                    rook_rank & king_rank & BETWEEN_SQUARES[king as usize][rook_pos as usize];
+                self.checkcnt += 1;
+            }
+
+            if comb_file != Bitboard(0) {
+                self.pinned |= comb_file;
+                self.file_pin |= BETWEEN_SQUARES[king as usize][rook_pos as usize];
+            }
+            if comb_rank != Bitboard(0) {
+                self.pinned |= comb_rank;
+                self.rank_pin |= BETWEEN_SQUARES[king as usize][rook_pos as usize];
+            }
+        }
+        for bishop_bb in board.get_bishops::<true>() | board.get_queens::<true>() {
+            let bishop_pos = Square::from(bishop_bb);
+            let diagmask = HYPQUINMASKS[bishop_pos as usize].diagonal;
+            let antimask = HYPQUINMASKS[bishop_pos as usize].anti_diagonal;
+
+            let bishop_rays =
+                Self::hyperbola2([occ, occ], [bishop_bb, bishop_bb], [diagmask, antimask]);
+            let (bishop_diag, bishop_anti) = (bishop_rays[0], bishop_rays[1]);
+            let comb_diag = bishop_diag & king_diag;
+            let comb_anti = bishop_anti & king_anti;
+
+            self.threatened |= bishop_diag;
+            self.threatened |= bishop_anti;
+            if (bishop_diag & king_bb).into() {
+                self.checkers |= bishop_bb;
+                self.checkslide |=
+                    bishop_diag & king_diag & BETWEEN_SQUARES[king as usize][bishop_pos as usize];
+                self.checkcnt += 1;
+            }
+            if (bishop_anti & king_bb).into() {
+                self.checkers |= bishop_bb;
+                self.checkslide |=
+                    bishop_anti & king_anti & BETWEEN_SQUARES[king as usize][bishop_pos as usize];
+                self.checkcnt += 1;
+            }
+
+            if comb_diag != Bitboard(0) {
+                self.pinned |= comb_diag;
+                self.diag_pin |= BETWEEN_SQUARES[king as usize][bishop_pos as usize];
+            }
+            if comb_anti != Bitboard(0) {
+                self.pinned |= comb_anti;
+                self.anti_pin |= BETWEEN_SQUARES[king as usize][bishop_pos as usize];
+            }
+        }
+    }
+    /// sets internal bitboards for threatened squares, pinned pieces and checking pieces.
+    /// Only for sliding pieces. Also kinda breaks SRP to have all in one function, but saves on
+    /// hyperbola_quintessence calls so idk let's do it that way
     fn gen_king_pinned_checked_threatened_dir<const DIR: char>(&mut self, board: &Board) {
         let king_bb = board.get_kings::<false>();
         // otherwise the king can "block" a sliding
@@ -495,6 +599,65 @@ impl MoveGen {
         f.into()
     }
 
+    fn hyperbola2(occ: [Bitboard; 2], sq: [Bitboard; 2], mask: [Bitboard; 2]) -> [Bitboard; 2] {
+        let occ = u64x2::from_array(occ.map(|e| e.get()));
+        let sq = u64x2::from_array(sq.map(|e| e.get()));
+        let mask = u64x2::from_array(mask.map(|e| e.get()));
+
+        let (mut f, mut r);
+        f = occ & mask;
+        r = f.swap_bytes();
+        f -= sq;
+        r -= sq.swap_bytes();
+        f ^= r.swap_bytes();
+        f &= mask;
+        f.to_array().map(|e| Bitboard(e))
+    }
+
+    fn hyperbola4(occ: [Bitboard; 4], sq: [Bitboard; 4], mask: [Bitboard; 4]) -> [Bitboard; 4] {
+        let occ = u64x4::from_array(occ.map(|e| e.get()));
+        let sq = u64x4::from_array(sq.map(|e| e.get()));
+        let mask = u64x4::from_array(mask.map(|e| e.get()));
+
+        let (mut f, mut r);
+        f = occ & mask;
+        r = f.swap_bytes();
+        f -= sq;
+        r -= sq.swap_bytes();
+        f ^= r.swap_bytes();
+        f &= mask;
+        f.to_array().map(|e| Bitboard(e))
+    }
+
+    fn pre_hyprank(
+        occ: Bitboard,
+        sq: Bitboard,
+        mask: Bitboard,
+    ) -> ((Bitboard, Bitboard, Bitboard), u32) {
+        let ridx = sq.bitscan_lsb() / 8;
+        let (mut oc, mut pc);
+        oc = occ.get() & mask.get();
+        oc >>= ridx * 8;
+        pc = sq.get();
+        pc >>= ridx * 8;
+        oc *= 0x0101010101010101u64;
+        pc *= 0x0101010101010101u64;
+        oc &= 0x8040201008040201u64;
+        pc &= 0x8040201008040201u64;
+        let file = sq.bitscan_lsb() % 8;
+        let diag_pos = 8 * file + file;
+        let mask2 = HYPQUINMASKS[diag_pos as usize].diagonal;
+
+        ((Bitboard(oc), Bitboard(pc), mask2), ridx)
+    }
+    fn post_hyprank(hyp: Bitboard, shift: u32) -> Bitboard {
+        let mut hyp = hyp.get();
+        hyp *= 0x0101010101010101u64;
+        hyp /= 0x0100000000000000u64;
+        hyp <<= shift * 8;
+        hyp.into()
+    }
+
     fn hyperbola_quintessence_rank(occ: Bitboard, sq: Bitboard, mask: Bitboard) -> Bitboard {
         let ridx = sq.bitscan_lsb() / 8;
         let (mut oc, mut pc);
@@ -535,10 +698,12 @@ impl MoveGen {
         for rook in rooks {
             let rankmask = HYPQUINMASKS[rook.bitscan_lsb() as usize].rank;
             let filemask = HYPQUINMASKS[rook.bitscan_lsb() as usize].file;
-            let goto_rank = Self::hyperbola_either::<'r'>(all, rook, rankmask);
-            let goto_file = Self::hyperbola_either::<'f'>(all, rook, filemask);
+            let (ropm, rs) = Self::pre_hyprank(all, rook, rankmask);
+            let mut goto_comb = Self::hyperbola2([all, ropm.0], [rook, ropm.1], [filemask, ropm.2]);
+            goto_comb[1] = Self::post_hyprank(goto_comb[1], rs);
+            let goto_comb = goto_comb.into_iter().reduce(|a, b| a | b).unwrap();
 
-            ret |= goto_file | goto_rank;
+            ret |= goto_comb;
         }
 
         ret
@@ -560,9 +725,11 @@ impl MoveGen {
         for rook in rooks {
             let rankmask = HYPQUINMASKS[rook.bitscan_lsb() as usize].rank;
             let filemask = HYPQUINMASKS[rook.bitscan_lsb() as usize].file;
-            let goto_rank = Self::hyperbola_either::<'r'>(all, rook, rankmask);
-            let goto_file = Self::hyperbola_either::<'f'>(all, rook, filemask);
-            let goto_comb = (goto_rank | goto_file) & !board.get_combineds::<false>();
+            let (ropm, rs) = Self::pre_hyprank(all, rook, rankmask);
+            let mut goto_comb = Self::hyperbola2([all, ropm.0], [rook, ropm.1], [filemask, ropm.2]);
+            goto_comb[1] = Self::post_hyprank(goto_comb[1], rs);
+            let goto_comb = goto_comb.into_iter().reduce(|a, b| a | b).unwrap()
+                & !board.get_combineds::<false>();
 
             let mut goto = match PSEUDOLEGAL {
                 false => self.pin_mask(rook, goto_comb),
@@ -585,10 +752,12 @@ impl MoveGen {
         for bishop in bishops {
             let diagmask = HYPQUINMASKS[bishop.bitscan_lsb() as usize].diagonal;
             let antimask = HYPQUINMASKS[bishop.bitscan_lsb() as usize].anti_diagonal;
-            let goto_diag = Self::hyperbola_either::<'d'>(all, bishop, diagmask);
-            let goto_anti = Self::hyperbola_either::<'a'>(all, bishop, antimask);
+            let goto_comb = Self::hyperbola2([all, all], [bishop, bishop], [diagmask, antimask])
+                .into_iter()
+                .reduce(|a, b| a | b)
+                .unwrap();
 
-            ret |= goto_anti | goto_diag;
+            ret |= goto_comb;
         }
 
         ret
@@ -610,9 +779,11 @@ impl MoveGen {
         for bishop in bishops {
             let diagmask = HYPQUINMASKS[bishop.bitscan_lsb() as usize].diagonal;
             let antimask = HYPQUINMASKS[bishop.bitscan_lsb() as usize].anti_diagonal;
-            let goto_diag = Self::hyperbola_either::<'d'>(all, bishop, diagmask);
-            let goto_anti = Self::hyperbola_either::<'a'>(all, bishop, antimask);
-            let goto_comb = (goto_anti | goto_diag) & !board.get_combineds::<false>();
+            let goto_comb = Self::hyperbola2([all, all], [bishop, bishop], [diagmask, antimask])
+                .into_iter()
+                .reduce(|a, b| a | b)
+                .unwrap()
+                & !board.get_combineds::<false>();
 
             let mut goto = match PSEUDOLEGAL {
                 false => self.pin_mask(bishop, goto_comb),
@@ -637,11 +808,14 @@ impl MoveGen {
             let antimask = HYPQUINMASKS[queen.bitscan_lsb() as usize].anti_diagonal;
             let rankmask = HYPQUINMASKS[queen.bitscan_lsb() as usize].rank;
             let filemask = HYPQUINMASKS[queen.bitscan_lsb() as usize].file;
-            let goto_diag = Self::hyperbola_either::<'d'>(all, queen, diagmask);
-            let goto_anti = Self::hyperbola_either::<'a'>(all, queen, antimask);
-            let goto_rank = Self::hyperbola_either::<'r'>(all, queen, rankmask);
-            let goto_file = Self::hyperbola_either::<'f'>(all, queen, filemask);
-            let goto_comb = goto_anti | goto_diag | goto_file | goto_rank;
+            let (ropm, rs) = Self::pre_hyprank(all, queen, rankmask);
+            let mut goto_comb = Self::hyperbola4(
+                [all, all, all, ropm.0],
+                [queen, queen, queen, ropm.1],
+                [diagmask, antimask, filemask, ropm.2],
+            );
+            goto_comb[3] = Self::post_hyprank(goto_comb[3], rs);
+            let goto_comb = goto_comb.into_iter().reduce(|a, b| a | b).unwrap();
 
             ret |= goto_comb;
         }
@@ -667,12 +841,15 @@ impl MoveGen {
             let antimask = HYPQUINMASKS[queen.bitscan_lsb() as usize].anti_diagonal;
             let rankmask = HYPQUINMASKS[queen.bitscan_lsb() as usize].rank;
             let filemask = HYPQUINMASKS[queen.bitscan_lsb() as usize].file;
-            let goto_diag = Self::hyperbola_either::<'d'>(all, queen, diagmask);
-            let goto_anti = Self::hyperbola_either::<'a'>(all, queen, antimask);
-            let goto_rank = Self::hyperbola_either::<'r'>(all, queen, rankmask);
-            let goto_file = Self::hyperbola_either::<'f'>(all, queen, filemask);
-            let goto_comb =
-                (goto_anti | goto_diag | goto_file | goto_rank) & !board.get_combineds::<false>();
+            let (ropm, rs) = Self::pre_hyprank(all, queen, rankmask);
+            let mut goto_comb = Self::hyperbola4(
+                [all, all, all, ropm.0],
+                [queen, queen, queen, ropm.1],
+                [diagmask, antimask, filemask, ropm.2],
+            );
+            goto_comb[3] = Self::post_hyprank(goto_comb[3], rs);
+            let goto_comb = goto_comb.into_iter().reduce(|a, b| a | b).unwrap()
+                & !board.get_combineds::<false>();
 
             let mut goto = match PSEUDOLEGAL {
                 false => self.pin_mask(queen, goto_comb),
@@ -1040,32 +1217,24 @@ impl MoveGen {
         ret |= KNIGHT_ATTACKS[sq as usize] & (board.white[1] | board.black[1]);
 
         let all = board.get_all();
+        let bb = Bitboard::from(sq);
+        let masks = HYPQUINMASKS[sq as usize];
+        let (ropm, rs) = Self::pre_hyprank(all, bb, masks.rank);
+        let [file, diag, anti, mut rank] = Self::hyperbola4(
+            [all, all, all, ropm.0],
+            [bb, bb, bb, ropm.1],
+            [masks.file, masks.diagonal, masks.anti_diagonal, ropm.2],
+        );
+        rank = Self::post_hyprank(rank, rs);
         // rank/file slider
         let rq = board.white[3] | board.black[3] | board.white[4] | board.black[4];
-        let rank = Self::hyperbola_quintessence_rank(
-            all,
-            Bitboard::from(sq),
-            HYPQUINMASKS[sq as usize].rank,
-        );
         ret |= rq & rank;
 
-        let file =
-            Self::hyperbola_quintessence(all, Bitboard::from(sq), HYPQUINMASKS[sq as usize].file);
         ret |= rq & file;
 
         // diag/anti slider
         let bq = board.white[2] | board.black[2] | board.white[4] | board.black[4];
-        let diag = Self::hyperbola_quintessence(
-            all,
-            Bitboard::from(sq),
-            HYPQUINMASKS[sq as usize].diagonal,
-        );
         ret |= bq & diag;
-        let anti = Self::hyperbola_quintessence(
-            all,
-            Bitboard::from(sq),
-            HYPQUINMASKS[sq as usize].anti_diagonal,
-        );
         ret |= bq & anti;
 
         let kings = board.white[5] | board.black[5];
@@ -1097,90 +1266,6 @@ impl MoveGen {
         }
 
         None
-    }
-    pub fn see(board: &Board, wb_pin: (Bitboard, Bitboard), init: Move) -> i32 {
-        use Piece::*;
-        use Player::*;
-        const VALUES: [i32; 6] = [100, 300, 300, 500, 900, 0];
-        let get = |w, p| match p {
-            White => board.white[w as usize],
-            Black => board.black[w as usize],
-        };
-
-        let to_sq = init.to_sq();
-        let to_bb = Bitboard::from(to_sq);
-        let mut occ = board.white_combined | board.black_combined;
-        let from = Bitboard::from(init.from_sq());
-        let initattack = board.get_piece(from);
-        let mut player = !board.player;
-
-        let mut gain = [0; 32];
-
-        let initpc = board.get_piece(Bitboard::from(init.to_sq()));
-        gain[0] = if initpc != Piece::NoPiece {
-            VALUES[initpc as usize]
-        } else {
-            100
-        };
-        gain[1] = VALUES[initattack as usize] - gain[0];
-        occ ^= from;
-        let mut d = 1;
-        // let white_pin = Self::pin_idea(board, board.white_king.into(), Player::White);
-        // let black_pin = Self::pin_idea(board, board.black_king.into(), Player::Black);
-        let (white_pin, black_pin) = wb_pin;
-        let no_pinned = !(white_pin | black_pin)
-            | (white_pin & BETWEEN_SQUARES[board.white[5].bitscan_lsb() as usize][to_sq as usize])
-            | (black_pin & BETWEEN_SQUARES[board.black[5].bitscan_lsb() as usize][to_sq as usize]);
-        let mut attadef = Self::seers(board, to_sq, occ) & no_pinned;
-
-        while let Some((pc, bb)) = Self::least_valuable_seer2(board, occ, attadef, player) {
-            if pc == King
-                && (attadef
-                    & match player {
-                        White => board.black_combined,
-                        Black => board.white_combined,
-                    })
-                .into()
-            {
-                break;
-            }
-            if pc == Pawn || pc == Bishop || pc == Queen {
-                let rays =
-                    Self::hyperbola_quintessence(occ, to_bb, HYPQUINMASKS[to_sq as usize].diagonal)
-                        | Self::hyperbola_quintessence(
-                            occ,
-                            to_bb,
-                            HYPQUINMASKS[to_sq as usize].anti_diagonal,
-                        );
-                attadef |= rays & (get(Bishop, player) | get(Queen, player));
-            }
-            if pc == Rook || pc == Queen {
-                let rays =
-                    Self::hyperbola_quintessence(occ, to_bb, HYPQUINMASKS[to_sq as usize].file)
-                        | Self::hyperbola_quintessence_rank(
-                            occ,
-                            to_bb,
-                            HYPQUINMASKS[to_sq as usize].rank,
-                        );
-                attadef |= rays & (get(Rook, player) | get(Queen, player));
-            }
-            attadef &= occ;
-            d += 1;
-            gain[d] = VALUES[pc as usize] - gain[d - 1];
-            occ ^= bb;
-            attadef ^= bb;
-            player = !player;
-        }
-        // #[cfg(test)]
-        // dbg!(&gain);
-
-        d -= 1;
-        while d > 0 {
-            gain[d - 1] = -(-gain[d - 1]).max(gain[d]);
-            d -= 1;
-        }
-
-        gain[0]
     }
 
     pub fn see_threshold(
@@ -1247,23 +1332,28 @@ impl MoveGen {
 
         while let Some((pc, bb)) = Self::least_valuable_seer2(board, occ, attadef, player) {
             if pc == Pawn || pc == Bishop || pc == Queen {
-                let rays =
-                    Self::hyperbola_quintessence(occ, to_bb, HYPQUINMASKS[to_sq as usize].diagonal)
-                        | Self::hyperbola_quintessence(
-                            occ,
-                            to_bb,
-                            HYPQUINMASKS[to_sq as usize].anti_diagonal,
-                        );
+                let rays = Self::hyperbola2(
+                    [occ, occ],
+                    [to_bb, to_bb],
+                    [
+                        HYPQUINMASKS[to_sq as usize].diagonal,
+                        HYPQUINMASKS[to_sq as usize].anti_diagonal,
+                    ],
+                )
+                .into_iter()
+                .reduce(|a, b| a | b)
+                .unwrap();
                 attadef |= rays & (get(Bishop, player) | get(Queen, player));
             }
             if pc == Rook || pc == Queen {
-                let rays =
-                    Self::hyperbola_quintessence(occ, to_bb, HYPQUINMASKS[to_sq as usize].file)
-                        | Self::hyperbola_quintessence_rank(
-                            occ,
-                            to_bb,
-                            HYPQUINMASKS[to_sq as usize].rank,
-                        );
+                let (ropm, rs) = Self::pre_hyprank(occ, to_bb, HYPQUINMASKS[to_sq as usize].rank);
+                let mut rays = Self::hyperbola2(
+                    [occ, ropm.0],
+                    [to_bb, ropm.1],
+                    [HYPQUINMASKS[to_sq as usize].file, ropm.2],
+                );
+                rays[1] = Self::post_hyprank(rays[1], rs);
+                let rays = rays.into_iter().reduce(|a, b| a | b).unwrap();
                 attadef |= rays & (get(Rook, player) | get(Queen, player));
             }
             attadef &= occ;
@@ -1338,38 +1428,31 @@ impl MoveGen {
         let king_bb = Bitboard::from(king_sq);
         let mut occ = board.get_all() & !king_bb;
 
-        let p0 =
-            Self::hyperbola_quintessence(occ, king_bb, HYPQUINMASKS[king_sq as usize].diagonal)
-                | Self::hyperbola_quintessence(
-                    occ,
-                    king_bb,
-                    HYPQUINMASKS[king_sq as usize].anti_diagonal,
-                )
-                | Self::hyperbola_quintessence(occ, king_bb, HYPQUINMASKS[king_sq as usize].file)
-                | Self::hyperbola_quintessence_rank(
-                    occ,
-                    king_bb,
-                    HYPQUINMASKS[king_sq as usize].rank,
-                );
+        let diagmask = HYPQUINMASKS[king_sq as usize].diagonal;
+        let antimask = HYPQUINMASKS[king_sq as usize].anti_diagonal;
+        let rankmask = HYPQUINMASKS[king_sq as usize].rank;
+        let filemask = HYPQUINMASKS[king_sq as usize].file;
+        let (ropm, rs) = Self::pre_hyprank(occ, king_bb, rankmask);
+        let mut p0 = Self::hyperbola4(
+            [occ, occ, occ, ropm.0],
+            [king_bb, king_bb, king_bb, ropm.1],
+            [diagmask, antimask, filemask, ropm.2],
+        );
+        p0[3] = Self::post_hyprank(p0[3], rs);
+        let p0 = p0.into_iter().reduce(|a, b| a | b).unwrap();
+
         let potpin = p0 & combined;
         occ ^= potpin;
 
-        let p1ad =
-            (Self::hyperbola_quintessence(occ, king_bb, HYPQUINMASKS[king_sq as usize].diagonal)
-                | Self::hyperbola_quintessence(
-                    occ,
-                    king_bb,
-                    HYPQUINMASKS[king_sq as usize].anti_diagonal,
-                ))
-                & (bishops | queens);
-        let p1rf =
-            (Self::hyperbola_quintessence(occ, king_bb, HYPQUINMASKS[king_sq as usize].file)
-                | Self::hyperbola_quintessence_rank(
-                    occ,
-                    king_bb,
-                    HYPQUINMASKS[king_sq as usize].rank,
-                ))
-                & (rooks | queens);
+        let (ropm, rs) = Self::pre_hyprank(occ, king_bb, rankmask);
+        let mut p1 = Self::hyperbola4(
+            [occ, occ, occ, ropm.0],
+            [king_bb, king_bb, king_bb, ropm.1],
+            [diagmask, antimask, filemask, ropm.2],
+        );
+        p1[3] = Self::post_hyprank(p1[3], rs);
+        let p1ad = (p1[0] | p1[1]) & (bishops | queens);
+        let p1rf = (p1[2] | p1[3]) & (rooks | queens);
 
         let mut pinned = Bitboard(0);
         for pin in p1ad | p1rf {
@@ -1412,10 +1495,11 @@ impl MoveGen {
             checkers: Bitboard(0),
             checkslide: Bitboard(0),
         };
-        movegen.gen_king_pinned_checked_threatened_dir::<'f'>(board);
-        movegen.gen_king_pinned_checked_threatened_dir::<'r'>(board);
-        movegen.gen_king_pinned_checked_threatened_dir::<'a'>(board);
-        movegen.gen_king_pinned_checked_threatened_dir::<'d'>(board);
+        // movegen.gen_king_pinned_checked_threatened_dir::<'f'>(board);
+        // movegen.gen_king_pinned_checked_threatened_dir::<'r'>(board);
+        // movegen.gen_king_pinned_checked_threatened_dir::<'a'>(board);
+        // movegen.gen_king_pinned_checked_threatened_dir::<'d'>(board);
+        movegen.gen_king_pinned_checked_threatened(board);
         movegen.gen_king_check_threatened_nonslide(board);
         movegen
     }
