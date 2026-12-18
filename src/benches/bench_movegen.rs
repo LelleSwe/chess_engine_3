@@ -1,7 +1,9 @@
 use core::prelude::v1::bench;
 
+use crate::movegen::HYPQUINMASKS;
 #[cfg(test)]
 use crate::{
+    bitboard::Bitboard,
     board::{
         Board,
         Player::{self, *},
@@ -74,5 +76,200 @@ pub fn bench_see_thing2(b: &mut Bencher) {
 
     b.iter(|| {
         black_box(MoveGen::see_threshold(&board, wb_pin, mov, 0));
+    });
+}
+
+#[bench]
+pub fn bench_queen_hyperbola1(b: &mut Bencher) {
+    use crate::board::Square::*;
+    let sq = E5;
+    let bb = sq.to_bb();
+    let occ = Bitboard::empty();
+    let masks = HYPQUINMASKS[sq as usize];
+    let diagmask = masks.diagonal;
+    let antimask = masks.anti_diagonal;
+    let rankmask = masks.rank;
+    let filemask = masks.file;
+
+    b.iter(|| {
+        black_box({
+            let goto_diag = MoveGen::hyperbola_quintessence(occ, bb, diagmask);
+            let goto_anti = MoveGen::hyperbola_quintessence(occ, bb, antimask);
+            let goto_file = MoveGen::hyperbola_quintessence(occ, bb, filemask);
+            let goto_rank = MoveGen::hyperbola_quintessence_rank(occ, bb, rankmask);
+            let goto_comb = goto_anti | goto_diag | goto_file | goto_rank;
+            black_box(goto_comb);
+        });
+    });
+}
+
+#[bench]
+pub fn bench_queen_hyperbola2(b: &mut Bencher) {
+    use crate::board::Square::*;
+    let sq = E5;
+    let bb = sq.to_bb();
+    let occ = Bitboard::empty();
+    let masks = HYPQUINMASKS[sq as usize];
+    let diagmask = masks.diagonal;
+    let antimask = masks.anti_diagonal;
+    let rankmask = masks.rank;
+    let filemask = masks.file;
+
+    b.iter(|| {
+        black_box({
+            let (ropm, rs) = MoveGen::pre_hyprank(occ, bb, rankmask);
+            let mut goto_comb_rf =
+                MoveGen::hyperbola2([occ, ropm.0], [bb, ropm.1], [filemask, ropm.2]);
+            goto_comb_rf[1] = MoveGen::post_hyprank(goto_comb_rf[1], rs);
+            let goto_comb_rf = goto_comb_rf.into_iter().reduce(|a, b| a | b).unwrap();
+            let goto_comb_ad = MoveGen::hyperbola2([occ, occ], [bb, bb], [diagmask, antimask])
+                .into_iter()
+                .reduce(|a, b| a | b)
+                .unwrap();
+
+            let goto_comb = goto_comb_ad | goto_comb_rf;
+            black_box(goto_comb);
+        });
+    });
+}
+
+#[bench]
+pub fn bench_queen_hyperbola4(b: &mut Bencher) {
+    use crate::board::Square::*;
+    let sq = E5;
+    let bb = sq.to_bb();
+    let occ = Bitboard::empty();
+    let masks = HYPQUINMASKS[sq as usize];
+    let diagmask = masks.diagonal;
+    let antimask = masks.anti_diagonal;
+    let rankmask = masks.rank;
+    let filemask = masks.file;
+
+    b.iter(|| {
+        black_box({
+            let (ropm, rs) = MoveGen::pre_hyprank(occ, bb, rankmask);
+            let mut goto_comb = MoveGen::hyperbola4(
+                [occ, occ, occ, ropm.0],
+                [bb, bb, bb, ropm.1],
+                [diagmask, antimask, filemask, ropm.2],
+            );
+            goto_comb[3] = MoveGen::post_hyprank(goto_comb[3], rs);
+            let goto_comb = goto_comb.into_iter().reduce(|a, b| a | b).unwrap();
+            black_box(goto_comb);
+        });
+    });
+}
+
+/// this is for some reason significantly faster than hyperbola2 in bench,
+/// but tested in real perft and there was no difference
+#[bench]
+pub fn bench_bishop_hyperbola1(b: &mut Bencher) {
+    use crate::board::Square::*;
+    let sq = E5;
+    let bb = sq.to_bb();
+    let occ = Bitboard::empty();
+    let masks = HYPQUINMASKS[sq as usize];
+    let diagmask = masks.diagonal;
+    let antimask = masks.anti_diagonal;
+
+    b.iter(|| {
+        black_box({
+            let goto_diag = MoveGen::hyperbola_quintessence(occ, bb, diagmask);
+            let goto_anti = MoveGen::hyperbola_quintessence(occ, bb, antimask);
+            let goto_comb = goto_anti | goto_diag;
+            black_box(goto_comb);
+        });
+    });
+}
+
+#[bench]
+pub fn bench_bishop_hyperbola2(b: &mut Bencher) {
+    use crate::board::Square::*;
+    let sq = E5;
+    let bb = sq.to_bb();
+    let occ = Bitboard::empty();
+    let masks = HYPQUINMASKS[sq as usize];
+    let diagmask = masks.diagonal;
+    let antimask = masks.anti_diagonal;
+
+    b.iter(|| {
+        black_box({
+            let goto_comb = MoveGen::hyperbola2([occ, occ], [bb, bb], [diagmask, antimask])
+                .into_iter()
+                .reduce(|a, b| a | b)
+                .unwrap();
+
+            black_box(goto_comb);
+        });
+    });
+}
+
+#[bench]
+pub fn bench_rook_hyperbola1(b: &mut Bencher) {
+    use crate::board::Square::*;
+    let sq = E5;
+    let bb = sq.to_bb();
+    let occ = Bitboard::empty();
+    let masks = HYPQUINMASKS[sq as usize];
+    let rankmask = masks.rank;
+    let filemask = masks.file;
+
+    b.iter(|| {
+        black_box({
+            let goto_rank = MoveGen::hyperbola_quintessence_rank(occ, bb, rankmask);
+            let goto_file = MoveGen::hyperbola_quintessence(occ, bb, filemask);
+            let goto_comb = goto_file | goto_rank;
+            black_box(goto_comb);
+        });
+    });
+}
+
+#[bench]
+pub fn bench_rook_hyperbola2(b: &mut Bencher) {
+    use crate::board::Square::*;
+    let sq = E5;
+    let bb = sq.to_bb();
+    let occ = Bitboard::empty();
+    let masks = HYPQUINMASKS[sq as usize];
+    let rankmask = masks.rank;
+    let filemask = masks.file;
+
+    b.iter(|| {
+        black_box({
+            let (ropm, rs) = MoveGen::pre_hyprank(occ, bb, rankmask);
+            let mut goto_comb_rf =
+                MoveGen::hyperbola2([occ, ropm.0], [bb, ropm.1], [filemask, ropm.2]);
+            goto_comb_rf[1] = MoveGen::post_hyprank(goto_comb_rf[1], rs);
+            let goto_comb_rf = goto_comb_rf.into_iter().reduce(|a, b| a | b).unwrap();
+
+            black_box(goto_comb_rf);
+        });
+    });
+}
+
+#[bench]
+pub fn bench_queen_hyperbola2_alt(b: &mut Bencher) {
+    use crate::board::Square::*;
+    let sq = E5;
+    let bb = sq.to_bb();
+    let occ = Bitboard::empty();
+    let masks = HYPQUINMASKS[sq as usize];
+    let diagmask = masks.diagonal;
+    let antimask = masks.anti_diagonal;
+    let rankmask = masks.rank;
+    let filemask = masks.file;
+
+    b.iter(|| {
+        black_box({
+            let (ropm, rs) = MoveGen::pre_hyprank(occ, bb, rankmask);
+            let mut goto_comb_rf =
+                MoveGen::hyperbola2([occ, ropm.0], [bb, ropm.1], [filemask, ropm.2]);
+            goto_comb_rf[1] = MoveGen::post_hyprank(goto_comb_rf[1], rs);
+            let goto_comb_rf = goto_comb_rf.into_iter().reduce(|a, b| a | b).unwrap();
+            let goto_a = MoveGen::hyperbola_quintessence(occ, bb, antimask);
+            let goto_d = MoveGen::hyperbola_quintessence(occ, bb, diagmask);
+            let goto_comb = goto_a | goto_d | goto_comb_rf;
+            black_box(goto_comb);
+        });
     });
 }

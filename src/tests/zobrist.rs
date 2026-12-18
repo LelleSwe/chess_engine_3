@@ -6,15 +6,13 @@ mod __ {
     use crate::{
         board::Board,
         engine::Engine,
-        movegen::MoveGen,
         moves::{DefaultMoveList, Move},
         zobrist::Zobrist,
     };
 
     #[test]
     fn move_piece() {
-        let mut start =
-            Board::from_fen("rnbqkb1r/pppppppp/7B/8/8/3P4/PPP1PPPP/RN1QKBNR b KQkq - 0 1");
+        let start = Board::from_fen("rnbqkb1r/pppppppp/7B/8/8/3P4/PPP1PPPP/RN1QKBNR b KQkq - 0 1");
         let mov1 = Move::from("a7a6");
         let mov2 = Move::from("a7a5");
         let mut res1 = start.clone();

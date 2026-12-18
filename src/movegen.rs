@@ -439,88 +439,6 @@ impl MoveGen {
             }
         }
     }
-    /// sets internal bitboards for threatened squares, pinned pieces and checking pieces.
-    /// Only for sliding pieces. Also kinda breaks SRP to have all in one function, but saves on
-    /// hyperbola_quintessence calls so idk let's do it that way
-    fn gen_king_pinned_checked_threatened_dir<const DIR: char>(&mut self, board: &Board) {
-        let king_bb = board.get_kings::<false>();
-        // otherwise the king can "block" a sliding
-        // piece attack against a square behind it,
-        // thinking it's a legal escape route
-        let occ = board.get_all() & !king_bb;
-        let king = Square::from(king_bb);
-        let get_mask = {
-            #[inline(always)]
-            |e| match DIR {
-                'f' => HYPQUINMASKS[e as usize].file,
-                'r' => HYPQUINMASKS[e as usize].rank,
-                'd' => HYPQUINMASKS[e as usize].diagonal,
-                'a' => HYPQUINMASKS[e as usize].anti_diagonal,
-                _ => panic!("www"),
-            }
-        };
-        let king_mask = get_mask(king);
-
-        let king_file = Self::hyperbola_either::<DIR>(occ, king_bb, king_mask);
-
-        if DIR == 'f' || DIR == 'r' {
-            for rook_bb in board.get_rooks::<true>() | board.get_queens::<true>() {
-                let rook_pos = Square::from(rook_bb);
-                let rook_mask = get_mask(rook_pos);
-
-                let rook_file = Self::hyperbola_either::<DIR>(occ, rook_bb, rook_mask);
-                let comb = rook_file & king_file;
-
-                self.threatened |= rook_file;
-                if (rook_file & king_bb).into() {
-                    self.checkers |= rook_bb;
-                    self.checkslide |=
-                        rook_file & king_file & BETWEEN_SQUARES[king as usize][rook_pos as usize];
-                    self.checkcnt += 1;
-                }
-
-                if comb != Bitboard(0) {
-                    self.pinned |= comb;
-                    match DIR {
-                        'f' => self.file_pin |= BETWEEN_SQUARES[king as usize][rook_pos as usize],
-                        'r' => self.rank_pin |= BETWEEN_SQUARES[king as usize][rook_pos as usize],
-                        'd' => self.diag_pin |= BETWEEN_SQUARES[king as usize][rook_pos as usize],
-                        'a' => self.anti_pin |= BETWEEN_SQUARES[king as usize][rook_pos as usize],
-                        _ => panic!(),
-                    };
-                }
-            }
-        }
-        if DIR == 'd' || DIR == 'a' {
-            for bishop_bb in board.get_bishops::<true>() | board.get_queens::<true>() {
-                let bishop_pos = Square::from(bishop_bb);
-                let bishop_mask = get_mask(bishop_pos);
-
-                let bishop_file = Self::hyperbola_either::<DIR>(occ, bishop_bb, bishop_mask);
-                let comb = bishop_file & king_file;
-
-                self.threatened |= bishop_file;
-                if (bishop_file & king_bb).into() {
-                    self.checkers |= bishop_bb;
-                    self.checkslide |= bishop_file
-                        & king_file
-                        & BETWEEN_SQUARES[king as usize][bishop_pos as usize];
-                    self.checkcnt += 1;
-                }
-
-                if comb != Bitboard(0) {
-                    self.pinned |= comb;
-                    match DIR {
-                        'f' => self.file_pin |= BETWEEN_SQUARES[king as usize][bishop_pos as usize],
-                        'r' => self.rank_pin |= BETWEEN_SQUARES[king as usize][bishop_pos as usize],
-                        'd' => self.diag_pin |= BETWEEN_SQUARES[king as usize][bishop_pos as usize],
-                        'a' => self.anti_pin |= BETWEEN_SQUARES[king as usize][bishop_pos as usize],
-                        _ => panic!(),
-                    };
-                }
-            }
-        }
-    }
 
     fn gen_king_check_threatened_nonslide(&mut self, board: &Board) {
         let king = board.get_kings::<false>();
@@ -584,7 +502,7 @@ impl MoveGen {
         // panic!("Piece was pinned but didn't overlap any pin move squares");
     }
 
-    const fn hyperbola_quintessence(occ: Bitboard, sq: Bitboard, mask: Bitboard) -> Bitboard {
+    pub const fn hyperbola_quintessence(occ: Bitboard, sq: Bitboard, mask: Bitboard) -> Bitboard {
         let mask = mask.get();
         let occ = occ.get();
         let bm = sq.get();
@@ -599,7 +517,7 @@ impl MoveGen {
         f.into()
     }
 
-    fn hyperbola2(occ: [Bitboard; 2], sq: [Bitboard; 2], mask: [Bitboard; 2]) -> [Bitboard; 2] {
+    pub fn hyperbola2(occ: [Bitboard; 2], sq: [Bitboard; 2], mask: [Bitboard; 2]) -> [Bitboard; 2] {
         let occ = u64x2::from_array(occ.map(|e| e.get()));
         let sq = u64x2::from_array(sq.map(|e| e.get()));
         let mask = u64x2::from_array(mask.map(|e| e.get()));
@@ -614,7 +532,7 @@ impl MoveGen {
         f.to_array().map(|e| Bitboard(e))
     }
 
-    fn hyperbola4(occ: [Bitboard; 4], sq: [Bitboard; 4], mask: [Bitboard; 4]) -> [Bitboard; 4] {
+    pub fn hyperbola4(occ: [Bitboard; 4], sq: [Bitboard; 4], mask: [Bitboard; 4]) -> [Bitboard; 4] {
         let occ = u64x4::from_array(occ.map(|e| e.get()));
         let sq = u64x4::from_array(sq.map(|e| e.get()));
         let mask = u64x4::from_array(mask.map(|e| e.get()));
@@ -629,7 +547,7 @@ impl MoveGen {
         f.to_array().map(|e| Bitboard(e))
     }
 
-    fn pre_hyprank(
+    pub fn pre_hyprank(
         occ: Bitboard,
         sq: Bitboard,
         mask: Bitboard,
@@ -650,7 +568,7 @@ impl MoveGen {
 
         ((Bitboard(oc), Bitboard(pc), mask2), ridx)
     }
-    fn post_hyprank(hyp: Bitboard, shift: u32) -> Bitboard {
+    pub fn post_hyprank(hyp: Bitboard, shift: u32) -> Bitboard {
         let mut hyp = hyp.get();
         hyp *= 0x0101010101010101u64;
         hyp /= 0x0100000000000000u64;
@@ -658,7 +576,7 @@ impl MoveGen {
         hyp.into()
     }
 
-    fn hyperbola_quintessence_rank(occ: Bitboard, sq: Bitboard, mask: Bitboard) -> Bitboard {
+    pub fn hyperbola_quintessence_rank(occ: Bitboard, sq: Bitboard, mask: Bitboard) -> Bitboard {
         let ridx = sq.bitscan_lsb() / 8;
         let (mut oc, mut pc);
         oc = occ.get() & mask.get();
@@ -684,7 +602,11 @@ impl MoveGen {
     }
 
     #[inline(always)]
-    fn hyperbola_either<const DIR: char>(occ: Bitboard, sq: Bitboard, mask: Bitboard) -> Bitboard {
+    pub fn hyperbola_either<const DIR: char>(
+        occ: Bitboard,
+        sq: Bitboard,
+        mask: Bitboard,
+    ) -> Bitboard {
         match DIR {
             'r' => Self::hyperbola_quintessence_rank(occ, sq, mask),
             _ => Self::hyperbola_quintessence(occ, sq, mask),
@@ -924,43 +846,56 @@ impl MoveGen {
         if self.checkcnt >= 2 {
             return;
         }
-        let pushes = if board.player.into() {
-            &BLACK_PAWN_PUSHES
-        } else {
-            &WHITE_PAWN_PUSHES
-        };
-        let rank_prom = if board.player.into() {
-            RANKS[1]
-        } else {
-            RANKS[6]
-        };
+        let all = board.white_combined | board.black_combined;
+        if board.player == Player::White {
+            let mut pawns = board.white[0] & !RANKS[6];
+            pawns &= !(self.rank_pin | self.diag_pin | self.anti_pin);
+            let mut single_push = pawns;
+            single_push &= (!all) >> 8;
+            single_push <<= 8;
 
-        let mask = if self.checkcnt != 0 {
-            self.checkers | self.checkslide
+            let mut double_push = pawns & RANKS[1];
+            double_push &= (!all) >> 8;
+            double_push &= (!all) >> 16;
+            double_push <<= 16;
+
+            if self.checkcnt > 0 {
+                single_push &= self.checkslide;
+                double_push &= self.checkslide;
+            }
+
+            for bb in single_push {
+                let sq = Square::from(bb);
+                move_list.push(Move::new((sq as u8 - 8).into(), sq));
+            }
+            for bb in double_push {
+                let sq = Square::from(bb);
+                move_list.push(Move::new((sq as u8 - 16).into(), sq));
+            }
         } else {
-            Bitboard::full()
-        };
-        let get_mask = |lookup: &[Bitboard; 64], pos| {
-            self.pin_mask(
-                pos,
-                lookup[pos.bitscan_lsb() as usize] & !board.get_combineds::<false>(),
-            ) & mask
-        };
-        for pawn in board.get_pawns::<false>() & !rank_prom {
-            for push in get_mask(pushes, pawn) & !board.get_all() {
-                let between_rank = if board.player.into() {
-                    &RANKS[5]
-                } else {
-                    &RANKS[2]
-                };
-                if i32::abs((push.bitscan_lsb() as i32) - (pawn.bitscan_lsb() as i32)) == 16
-                    && (*between_rank & FILES[(pawn.bitscan_lsb() % 8) as usize] & board.get_all())
-                        != Bitboard(0)
-                {
-                    continue;
-                }
-                let mov = Move::new(pawn.into(), push.into());
-                move_list.push(mov);
+            let mut pawns = board.black[0] & !RANKS[1];
+            pawns &= !(self.rank_pin | self.diag_pin | self.anti_pin);
+            let mut single_push = pawns;
+            single_push &= (!all) << 8;
+            single_push >>= 8;
+
+            let mut double_push = pawns & RANKS[6];
+            double_push &= (!all) << 8;
+            double_push &= (!all) << 16;
+            double_push >>= 16;
+
+            if self.checkcnt > 0 {
+                single_push &= self.checkslide;
+                double_push &= self.checkslide;
+            }
+
+            for bb in single_push {
+                let sq = Square::from(bb);
+                move_list.push(Move::new((sq as u8 + 8).into(), sq));
+            }
+            for bb in double_push {
+                let sq = Square::from(bb);
+                move_list.push(Move::new((sq as u8 + 16).into(), sq));
             }
         }
     }
@@ -1022,33 +957,86 @@ impl MoveGen {
         if self.checkcnt >= 2 {
             return;
         }
+        let rank_prom = if board.player.into() {
+            RANKS[1]
+        } else {
+            RANKS[6]
+        };
+        if board.player == Player::White {
+            let mut pawns = board.white[0] & !FILES[7] & !rank_prom;
+            pawns &= !(self.rank_pin | self.file_pin | self.anti_pin);
+            pawns <<= 9;
+            pawns &= board.black_combined;
+            if self.checkcnt > 0 {
+                pawns &= self.checkers;
+            }
+
+            for pawn in pawns {
+                let sq = Square::from(pawn);
+                move_list.push(Move::new((sq as u8 - 9).into(), sq));
+            }
+
+            let mut pawns = board.white[0] & !FILES[0] & !rank_prom;
+            pawns &= !(self.file_pin | self.rank_pin | self.diag_pin);
+            pawns <<= 7;
+            pawns &= board.black_combined;
+            if self.checkcnt > 0 {
+                pawns &= self.checkers;
+            }
+
+            for pawn in pawns {
+                let sq = Square::from(pawn);
+                move_list.push(Move::new((sq as u8 - 7).into(), sq));
+            }
+        } else {
+            let mut pawns = board.black[0] & !FILES[7] & !rank_prom;
+            pawns &= !(self.file_pin | self.rank_pin | self.diag_pin);
+            pawns >>= 7;
+            pawns &= board.white_combined;
+            if self.checkcnt > 0 {
+                pawns &= self.checkers;
+            }
+
+            for pawn in pawns {
+                let sq = Square::from(pawn);
+                move_list.push(Move::new((sq as u8 + 7).into(), sq));
+            }
+
+            let mut pawns = board.black[0] & !FILES[0] & !rank_prom;
+            pawns &= !(self.rank_pin | self.file_pin | self.anti_pin);
+            pawns >>= 9;
+            pawns &= board.white_combined;
+            if self.checkcnt > 0 {
+                pawns &= self.checkers;
+            }
+
+            for pawn in pawns {
+                let sq = Square::from(pawn);
+                move_list.push(Move::new((sq as u8 + 9).into(), sq));
+            }
+        }
+
         let mask = if self.checkcnt != 0 {
             self.checkers | self.checkslide
         } else {
             Bitboard::full()
-        };
-        let get_mask = |lookup: &[Bitboard; 64], pos| {
-            self.pin_mask(
-                pos,
-                lookup[pos.bitscan_lsb() as usize] & !board.get_combineds::<false>(),
-            ) & mask
         };
         let attacks = if board.player.into() {
             &BLACK_PAWN_ATTACKS
         } else {
             &WHITE_PAWN_ATTACKS
         };
-        let rank_prom = if board.player.into() {
-            RANKS[1]
+        let potpawn = if board.player == Player::White {
+            let left = (board.enp_square & !FILES[0]) >> 9;
+            let right = (board.enp_square & !FILES[7]) >> 7;
+            (left | right) & board.white[0]
         } else {
-            RANKS[6]
+            let left = (board.enp_square & !FILES[0]) << 7;
+            let right = (board.enp_square & !FILES[7]) << 9;
+            (left | right) & board.black[0]
         };
 
-        for pawn in board.get_pawns::<false>() & !rank_prom {
-            for attack in get_mask(attacks, pawn) & board.get_combineds::<true>() {
-                let mov = Move::new(pawn.into(), attack.into());
-                move_list.push(mov);
-            }
+        for pawn in potpawn {
             // en passant pins are holy complicated
             'may_passant: {
                 // if no en passant, then no en passant
@@ -1495,10 +1483,6 @@ impl MoveGen {
             checkers: Bitboard(0),
             checkslide: Bitboard(0),
         };
-        // movegen.gen_king_pinned_checked_threatened_dir::<'f'>(board);
-        // movegen.gen_king_pinned_checked_threatened_dir::<'r'>(board);
-        // movegen.gen_king_pinned_checked_threatened_dir::<'a'>(board);
-        // movegen.gen_king_pinned_checked_threatened_dir::<'d'>(board);
         movegen.gen_king_pinned_checked_threatened(board);
         movegen.gen_king_check_threatened_nonslide(board);
         movegen

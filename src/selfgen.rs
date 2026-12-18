@@ -209,16 +209,16 @@ impl SelfGen {
             }
             // eprintln!("{}", board);
             stm.new_game();
-            nstm.new_game();
+            // nstm.new_game();
             let mut game = Game::new(board.clone(), uho_idx);
 
             stm.set_board(board.clone());
-            nstm.set_board(board.clone());
+            // nstm.set_board(board.clone());
             // init random
             for _ in 0..8 + next(&mut seed) % 2 {
                 let mut move_list = DefaultMoveList::new();
                 stm.ensure_movegen();
-                nstm.ensure_movegen();
+                // nstm.ensure_movegen();
                 stm.get_movegen()
                     .unwrap()
                     .generate_moves(stm.get_board(), &mut move_list);
@@ -238,9 +238,9 @@ impl SelfGen {
                     continue 'aaaaa;
                 }
                 stm.make_move(mov);
-                nstm.make_move(mov);
+                // nstm.make_move(mov);
                 game.add_ms(mov, 0);
-                mem::swap(&mut stm, &mut nstm);
+                // mem::swap(&mut stm, &mut nstm);
                 // engine2.make_move(mov);
             }
             let _ = stm.search();
@@ -382,9 +382,9 @@ impl SelfGen {
                     }
                 }
                 stm.make_move(mov);
-                nstm.make_move(mov);
+                // nstm.make_move(mov);
                 game.add_ms(mov, score as i16);
-                mem::swap(&mut stm, &mut nstm);
+                // mem::swap(&mut stm, &mut nstm);
             };
 
             game.set_winner(outcome as u8);
