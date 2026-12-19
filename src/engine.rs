@@ -12,7 +12,7 @@ use crate::{
     nnue::{CONST_NNUE, Column, NNUE},
     search::{PVTable, SDIDXOFFSET, SearchData, SearchNode, USE_NNUE},
     timestat::TimeStat,
-    transtable::{PerftTT, TTEntry, TranspositionTable},
+    transtable::{TTEntry, TranspositionTable, perfttt::PerftTT},
     zobrist::{IdHash, Zobrist},
 };
 
@@ -409,7 +409,8 @@ impl Perfter {
         let movegen = MoveGen::new(&board);
 
         if BULK {
-            if let Some((tt_nodes, tt_depth)) = self.tt.get(board.hash)
+            if depth > 1
+                && let Some((tt_nodes, tt_depth)) = self.tt.get(board.hash)
                 && tt_depth as u32 == depth
             {
                 return (tt_nodes, 1 + tt_nodes);
@@ -468,7 +469,9 @@ impl Perfter {
                 }
             }
         }
-        self.tt.try_set(tot.0, depth as u8, board.hash);
+        if depth > 1 {
+            self.tt.try_set(tot.0, depth as u8, board.hash);
+        }
         tot
     }
 }

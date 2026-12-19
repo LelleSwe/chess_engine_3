@@ -1,4 +1,3 @@
-use core::sync::atomic::{AtomicU128, Ordering};
 use std::{fmt::Display, option::Option};
 
 use crate::{engine::Engine, moves::Move, zobrist::Zobrist};
@@ -172,43 +171,128 @@ impl TranspositionTable {
 }
 
 // for perft tt lol
-pub struct PerftTT {
-    inner: Vec<AtomicU128>,
-}
-
-impl PerftTT {
-    pub fn new(size: usize) -> Self {
-        let mut inner = Vec::with_capacity(size);
-        for _ in 0..size {
-            inner.push(AtomicU128::new(0));
-        }
-        Self { inner }
+#[cfg(target_has_atomic = "128")]
+pub mod perfttt {
+    use crate::zobrist::Zobrist;
+    use core::sync::atomic::{AtomicU128, Ordering};
+    pub struct PerftTT {
+        inner: Vec<AtomicU128>,
     }
 
-    pub fn get(&self, hash: Zobrist) -> Option<(u64, u8)> {
-        let idx = hash.0 as usize % self.inner.len();
-        let val = self.inner[idx].load(Ordering::Relaxed);
-        let ehash = (val >> 64) as u64;
-        if ehash != hash.to_u64() {
-            None
-        } else {
-            const DEPTH_MASK: u64 = !(0xff << 56);
-            let depth = (val as u64) >> 56;
-            let nodes = val as u64 & DEPTH_MASK;
-            Some((nodes, depth as u8))
+    impl PerftTT {
+        pub fn new(size: usize) -> Self {
+            let mut inner = Vec::with_capacity(size);
+            for _ in 0..size {
+                inner.push(AtomicU128::new(0));
+            }
+            Self { inner }
         }
-    }
 
-    pub fn try_set(&self, nodes: u64, depth: u8, hash: Zobrist) {
-        let idx = hash.0 as usize % self.inner.len();
-
-        let val = (hash.to_u64() as u128) << 64 | ((depth as u128) << 56) | nodes as u128;
-        let _ = self.inner[idx].try_update(Ordering::AcqRel, Ordering::Acquire, |curr| {
-            if curr as u64 >> 56 > depth as u64 {
+        pub fn get(&self, hash: Zobrist) -> Option<(u64, u8)> {
+            let idx = hash.0 as usize % self.inner.len();
+            let val = self.inner[idx].load(Ordering::Relaxed);
+            let ehash = (val >> 64) as u64;
+            if ehash != hash.to_u64() {
                 None
             } else {
-                Some(val)
+                const DEPTH_MASK: u64 = !(0xff << 56);
+                let depth = (val as u64) >> 56;
+                let nodes = val as u64 & DEPTH_MASK;
+                Some((nodes, depth as u8))
             }
-        });
+        }
+
+        pub fn try_set(&self, nodes: u64, depth: u8, hash: Zobrist) {
+            let idx = hash.0 as usize % self.inner.len();
+
+            let val = (hash.to_u64() as u128) << 64 | ((depth as u128) << 56) | nodes as u128;
+            let _ = self.inner[idx].try_update(Ordering::AcqRel, Ordering::Acquire, |curr| {
+                if curr as u64 >> 56 > depth as u64 {
+                    None
+                } else {
+                    Some(val)
+                }
+            });
+        }
+    }
+}
+
+#[cfg(not(target_has_atomic = "128"))]
+pub mod perfttt {
+    use core::sync::atomic::{AtomicU64, Ordering};
+    use std::cell::SyncUnsafeCell;
+
+    use crate::zobrist::Zobrist;
+    #[repr(align(16))]
+    struct PTTEntry {
+        hash: AtomicU64,
+        dscore: SyncUnsafeCell<u64>,
+    }
+
+    pub struct PerftTT {
+        inner: Vec<PTTEntry>,
+    }
+
+    impl PerftTT {
+        pub fn new(size: usize) -> Self {
+            let mut inner = Vec::with_capacity(size);
+            for _ in 0..size {
+                inner.push(PTTEntry {
+                    hash: AtomicU64::new(0),
+                    dscore: SyncUnsafeCell::new(0),
+                });
+            }
+            Self { inner }
+        }
+
+        pub fn get(&self, hash: Zobrist) -> Option<(u64, u8)> {
+            let idx = hash.0 as usize % self.inner.len();
+            let (ehash, val) = loop {
+                let ret =
+                    self.inner[idx]
+                        .hash
+                        .try_update(Ordering::AcqRel, Ordering::Acquire, |curr| {
+                            if curr == 1 { None } else { Some(1) }
+                        });
+                if ret.is_err() {
+                    continue;
+                }
+
+                let hash = ret.unwrap();
+                let val = unsafe { *self.inner[idx].dscore.get() };
+                self.inner[idx].hash.store(hash, Ordering::Relaxed);
+                break (hash, val);
+            };
+            if ehash != hash.to_u64() {
+                None
+            } else {
+                const DEPTH_MASK: u64 = !(0xff << 56);
+                let depth = (val as u64) >> 56;
+                let nodes = val as u64 & DEPTH_MASK;
+                Some((nodes, depth as u8))
+            }
+        }
+
+        pub fn try_set(&self, nodes: u64, depth: u8, hash: Zobrist) {
+            let idx = hash.0 as usize % self.inner.len();
+
+            let val = ((depth as u64) << 56) | nodes as u64;
+            let hash = hash.to_u64();
+            loop {
+                let ret =
+                    self.inner[idx]
+                        .hash
+                        .try_update(Ordering::AcqRel, Ordering::Acquire, |curr| {
+                            if curr == 1 { None } else { Some(1) }
+                        });
+                if ret.is_err() {
+                    continue;
+                }
+
+                unsafe { *self.inner[idx].dscore.get() = val };
+                self.inner[idx].hash.store(hash, Ordering::Relaxed);
+                break;
+            }
+        }
     }
 }

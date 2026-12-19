@@ -14,7 +14,7 @@ use crate::{
     moves::Move,
     search::{MAX_PVS, USE_NNUE},
     selfgen::SelfGen,
-    transtable::PerftTT,
+    transtable::perfttt::PerftTT,
     viriformat::{Game, VFStat},
 };
 
@@ -199,7 +199,7 @@ pub fn uci() {
                 let mut time = false;
                 let mut bulk = false;
                 if perft_tt.is_none() {
-                    perft_tt = Some(Arc::new(PerftTT::new(1 << 28)));
+                    perft_tt = Some(Arc::new(PerftTT::new(1 << 24)));
                 }
                 while let Some(arg) = parts.next() {
                     let _ = match u32::from_str_radix(arg, 10) {
