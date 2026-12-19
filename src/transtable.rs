@@ -1,7 +1,5 @@
-use core::{
-    convert::{From, Into},
-    fmt::Display,
-};
+use core::sync::atomic::{AtomicU128, Ordering};
+use std::{fmt::Display, option::Option};
 
 use crate::{engine::Engine, moves::Move, zobrist::Zobrist};
 
@@ -43,7 +41,7 @@ impl Display for NodeType {
 
 #[derive(Debug, Clone, Copy)]
 pub struct TTEntry {
-    pub hash: Zobrist,
+    pub hash: u64,
     score_nt: i32,
     pub depth: i16,
     pub best_move: Move,
@@ -52,7 +50,7 @@ pub struct TTEntry {
 impl TTEntry {
     pub fn new(hash: Zobrist, score: i32, depth: i16, best_move: Move, nodetype: NodeType) -> Self {
         Self {
-            hash,
+            hash: hash.to_u64(),
             score_nt: Self::node_score_to_tt(score, nodetype),
             depth,
             best_move,
@@ -97,7 +95,7 @@ impl TranspositionTable {
     pub fn get(&self, hash: Zobrist) -> Option<TTEntry> {
         // let val = unsafe { self.table.get_unchecked(hash.0 as usize & self.mask) };
         let val = self.table.get(hash.0 as usize % self.size).unwrap();
-        match val.hash == hash {
+        match val.hash == hash.to_u64() {
             true => Some(*val),
             false => None,
         }
@@ -105,7 +103,7 @@ impl TranspositionTable {
 
     pub fn get_mut(&mut self, hash: Zobrist) -> Option<&mut TTEntry> {
         let val = unsafe { self.table.get_unchecked_mut(hash.0 as usize % self.size) };
-        match val.hash == hash {
+        match val.hash == hash.to_u64() {
             true => Some(val),
             false => None,
         }
@@ -135,7 +133,7 @@ impl TranspositionTable {
         );
         // grasping at straws but maybe this fixes bug idk
         // update didn't fix, but still +15 elo so we ball ig
-        if exist.is_some_and(|e| e.hash == hash) && best_move == Move::null() {
+        if exist.is_some_and(|e| e.hash == hash.to_u64()) && best_move == Move::null() {
             entry.best_move = exist.unwrap().best_move;
         }
         // unsafe { *self.table.get_unchecked_mut(hash.0 as usize & self.mask) = entry };
@@ -170,5 +168,47 @@ impl TranspositionTable {
 
     pub fn filled_size(&self) -> (usize, usize) {
         (self.filled, self.size)
+    }
+}
+
+// for perft tt lol
+pub struct PerftTT {
+    inner: Vec<AtomicU128>,
+}
+
+impl PerftTT {
+    pub fn new(size: usize) -> Self {
+        let mut inner = Vec::with_capacity(size);
+        for _ in 0..size {
+            inner.push(AtomicU128::new(0));
+        }
+        Self { inner }
+    }
+
+    pub fn get(&self, hash: Zobrist) -> Option<(u64, u8)> {
+        let idx = hash.0 as usize % self.inner.len();
+        let val = self.inner[idx].load(Ordering::Relaxed);
+        let ehash = (val >> 64) as u64;
+        if ehash != hash.to_u64() {
+            None
+        } else {
+            const DEPTH_MASK: u64 = !(0xff << 56);
+            let depth = (val as u64) >> 56;
+            let nodes = val as u64 & DEPTH_MASK;
+            Some((nodes, depth as u8))
+        }
+    }
+
+    pub fn try_set(&self, nodes: u64, depth: u8, hash: Zobrist) {
+        let idx = hash.0 as usize % self.inner.len();
+
+        let val = (hash.to_u64() as u128) << 64 | ((depth as u128) << 56) | nodes as u128;
+        let _ = self.inner[idx].try_update(Ordering::AcqRel, Ordering::Acquire, |curr| {
+            if curr as u64 >> 56 > depth as u64 {
+                None
+            } else {
+                Some(val)
+            }
+        });
     }
 }

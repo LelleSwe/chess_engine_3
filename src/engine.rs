@@ -1,5 +1,5 @@
 use core::{clone::Clone, iter::Iterator, mem::size_of};
-use std::{collections::HashMap, random::random};
+use std::{collections::HashMap, random::random, sync::Arc, thread};
 
 use crate::{
     arrayvec::ArrayVec,
@@ -12,7 +12,7 @@ use crate::{
     nnue::{CONST_NNUE, Column, NNUE},
     search::{PVTable, SDIDXOFFSET, SearchData, SearchNode, USE_NNUE},
     timestat::TimeStat,
-    transtable::{TTEntry, TranspositionTable},
+    transtable::{PerftTT, TTEntry, TranspositionTable},
     zobrist::{IdHash, Zobrist},
 };
 
@@ -210,47 +210,6 @@ impl Engine {
         *self.repeat.get(&self.get_board().hash).unwrap_or(&0) >= 2
     }
 
-    pub fn perft<const DEBUG: bool, const BULK: bool>(board: Board, depth: u32) -> (i64, i64) {
-        if !BULK {
-            if depth == 0 {
-                return (1, 1);
-            }
-        }
-        let board = board;
-        let movegen = MoveGen::new(&board);
-
-        if BULK {
-            if depth == 1 {
-                if DEBUG {
-                    let mut move_list = DefaultMoveList::new();
-                    movegen.generate_moves(&board, &mut move_list);
-                    for mov in move_list.iter() {
-                        println!("{} - {}", mov, 1);
-                    }
-                }
-
-                let len = movegen.count_moves(&board) as i64;
-                return (len, 1 + len);
-            }
-        }
-
-        let mut move_list = DefaultMoveList::new();
-        movegen.generate_moves(&board, &mut move_list);
-        let mut tot = (0, 1);
-        for mov in move_list.iter() {
-            let mut new_board = board.clone();
-            new_board.make_move(*mov);
-            let res = Self::perft::<false, BULK>(new_board, depth - 1);
-            if DEBUG {
-                println!("{} - {}", mov, res.0);
-            }
-
-            tot.0 += res.0;
-            tot.1 += res.1;
-        }
-        tot
-    }
-
     /// size in mibibytes
     pub fn set_tt_size(&mut self, mut size: usize) {
         size <<= 20;
@@ -419,5 +378,97 @@ impl Engine {
     }
     pub fn clear_search_only(&mut self) {
         self.search_only = None
+    }
+
+    pub fn init_perft<const DEBUG: bool, const BULK: bool>(
+        tt: &Arc<PerftTT>,
+        board: Board,
+        depth: u32,
+    ) -> (u64, u64) {
+        let mut perfter = Perfter { tt: tt.clone() };
+        perfter.perft::<true, DEBUG, BULK>(board, depth)
+    }
+}
+
+pub struct Perfter {
+    pub tt: Arc<PerftTT>,
+}
+
+impl Perfter {
+    pub fn perft<const ROOT: bool, const DEBUG: bool, const BULK: bool>(
+        &mut self,
+        board: Board,
+        depth: u32,
+    ) -> (u64, u64) {
+        if !BULK {
+            if depth == 0 {
+                return (1, 1);
+            }
+        }
+        let board = board;
+        let movegen = MoveGen::new(&board);
+
+        if BULK {
+            if let Some((tt_nodes, tt_depth)) = self.tt.get(board.hash)
+                && tt_depth as u32 == depth
+            {
+                return (tt_nodes, 1 + tt_nodes);
+            }
+
+            if depth == 1 {
+                if DEBUG {
+                    let mut move_list = DefaultMoveList::new();
+                    movegen.generate_moves(&board, &mut move_list);
+                    for mov in move_list.iter() {
+                        println!("{} - {}", mov, 1);
+                    }
+                }
+
+                let len = movegen.count_moves(&board);
+                return (len, 1 + len);
+            }
+        }
+
+        let mut move_list = DefaultMoveList::new();
+        movegen.generate_moves(&board, &mut move_list);
+        let mut tot = (0, 1);
+        let mut threads;
+        threads = Vec::new();
+        for &mov in move_list.iter() {
+            let mut new_board = board.clone();
+            if ROOT && BULK && depth > 4 {
+                let mut perfter = Self {
+                    tt: self.tt.clone(),
+                };
+                let thread = thread::spawn(move || {
+                    new_board.make_move(mov);
+                    let res = perfter.perft::<false, false, BULK>(new_board, depth - 1);
+
+                    (mov, res)
+                });
+                threads.push(thread);
+            } else {
+                new_board.make_move(mov);
+                let res = self.perft::<false, false, BULK>(new_board, depth - 1);
+                tot.0 += res.0;
+                tot.1 += res.1;
+                if DEBUG {
+                    println!("{} - {}", mov, res.0);
+                }
+            }
+        }
+
+        if ROOT && BULK {
+            for thread in threads {
+                let (mov, res) = thread.join().unwrap();
+                tot.0 += res.0;
+                tot.1 += res.1;
+                if DEBUG {
+                    println!("{} - {}", mov, res.0);
+                }
+            }
+        }
+        self.tt.try_set(tot.0, depth as u8, board.hash);
+        tot
     }
 }

@@ -7,7 +7,8 @@
     derive_const,
     test,
     random,
-    portable_simd
+    portable_simd,
+    integer_atomics
 )]
 
 use crate::uci::uci;

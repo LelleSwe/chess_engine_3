@@ -1,2 +1,8 @@
 [build]
-rustflags = ["-C", "target-cpu=native"]
+target = "./.cargo/atomic-x86_64-linux.json"
+
+rustflags = ["-C", "target-cpu=native", "-C", "target-feature=+cmpxchg16b", "-Zimplicit-sysroot-deps=no"]
+
+[unstable]
+build-std = ["core", "std", "alloc", "test"]
+json-target-spec = true

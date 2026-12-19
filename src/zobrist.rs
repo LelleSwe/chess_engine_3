@@ -1,7 +1,7 @@
 use core::iter::Iterator;
 use std::{
     hash::{BuildHasher, Hasher},
-    ops::{BitXor, BitXorAssign},
+    ops::{BitXor, BitXorAssign, Shl},
 };
 
 use crate::{
@@ -26,8 +26,8 @@ pub const fn next(s: &mut [u64; 2]) -> u64 {
 }
 
 const fn znext(s: &mut [u64; 2]) -> Zobrist {
-    // Zobrist((next(s) as u128).shl(64) | next(s) as u128)
-    Zobrist(next(s))
+    Zobrist((next(s) as u128).shl(64) | next(s) as u128)
+    // Zobrist(next(s))
 }
 
 struct ZobristLookup {
@@ -92,7 +92,7 @@ const ZOBRIST_LOOKUP: ZobristLookup = {
 
 #[derive(Debug, Clone, Copy, Hash)]
 #[derive_const(PartialEq, Eq, Default)]
-pub struct Zobrist(pub u64);
+pub struct Zobrist(pub u128);
 
 const impl BitXor for Zobrist {
     type Output = Self;
@@ -166,9 +166,13 @@ impl Zobrist {
             *self ^= ZOBRIST_LOOKUP.enp_file[piece.bitscan_lsb() as usize % 8];
         }
     }
+
+    pub fn to_u64(&self) -> u64 {
+        (self.0 >> 64) as u64
+    }
 }
 
-pub struct IdHash(u64);
+pub struct IdHash(u128);
 
 impl Hasher for IdHash {
     fn finish(&self) -> u64 {
@@ -179,13 +183,13 @@ impl Hasher for IdHash {
         unimplemented!()
     }
 
-    fn write_u64(&mut self, i: u64) {
-        self.0 = i
-    }
-
-    // fn write_u128(&mut self, i: u128) {
+    // fn write_u64(&mut self, i: u64) {
     //     self.0 = i
     // }
+
+    fn write_u128(&mut self, i: u128) {
+        self.0 = i
+    }
 }
 
 impl IdHash {

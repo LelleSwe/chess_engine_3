@@ -1,6 +1,7 @@
 use std::{
     fs::OpenOptions,
     io::{Write, stdin, stdout},
+    sync::Arc,
     time::Instant,
 };
 
@@ -13,6 +14,7 @@ use crate::{
     moves::Move,
     search::{MAX_PVS, USE_NNUE},
     selfgen::SelfGen,
+    transtable::PerftTT,
     viriformat::{Game, VFStat},
 };
 
@@ -21,6 +23,7 @@ pub fn uci() {
     let mut engine: Box<Engine> = Box::new(Engine::new());
     engine.set_tt_size(tt_size);
     let mut best_move = Move::null();
+    let mut perft_tt = None;
 
     let inp = stdin();
     loop {
@@ -195,6 +198,9 @@ pub fn uci() {
                 let mut debug = false;
                 let mut time = false;
                 let mut bulk = false;
+                if perft_tt.is_none() {
+                    perft_tt = Some(Arc::new(PerftTT::new(1 << 28)));
+                }
                 while let Some(arg) = parts.next() {
                     let _ = match u32::from_str_radix(arg, 10) {
                         Ok(s) => depth = s,
@@ -212,10 +218,18 @@ pub fn uci() {
                 let board = engine.get_board().clone();
                 // println!("perfting with debug enabled: {} on depth {}", debug, depth);
                 let tot = match (debug, bulk) {
-                    (true, true) => Engine::perft::<true, true>(board, depth),
-                    (true, false) => Engine::perft::<true, false>(board, depth),
-                    (false, true) => Engine::perft::<false, true>(board, depth),
-                    (false, false) => Engine::perft::<false, false>(board, depth),
+                    (true, true) => {
+                        Engine::init_perft::<true, true>(perft_tt.as_ref().unwrap(), board, depth)
+                    }
+                    (true, false) => {
+                        Engine::init_perft::<true, false>(perft_tt.as_ref().unwrap(), board, depth)
+                    }
+                    (false, true) => {
+                        Engine::init_perft::<false, true>(perft_tt.as_ref().unwrap(), board, depth)
+                    }
+                    (false, false) => {
+                        Engine::init_perft::<false, false>(perft_tt.as_ref().unwrap(), board, depth)
+                    }
                 };
                 println!("{}", tot.0);
                 if time {
