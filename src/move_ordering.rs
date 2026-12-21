@@ -61,7 +61,7 @@ impl KillerData {
     King = 6,
 }
 */
-const PIECE_VALUES: [i16; 7] = [0, 1, 3, 3, 5, 9, 0];
+const PIECE_VALUES: [i16; 7] = [1, 3, 3, 5, 9, 0, 0];
 
 pub struct HistoryData {
     main_hist: [[[i16; 64]; 64]; 2],
@@ -128,17 +128,6 @@ impl HistoryData {
             Player::Black => 1,
         };
         self.main_hist[side][from][to] = Self::clamp(self.main_hist[side][from][to], bonus as i16)
-    }
-
-    pub fn score(
-        &self,
-        mov: Move,
-        pc: Piece,
-        stm: Player,
-        sdata: &SearchData,
-        plies: usize,
-    ) -> i32 {
-        self.lookup_hh(mov, pc, stm, sdata, plies) as i32
     }
 
     pub fn decay(&mut self) {
@@ -423,7 +412,7 @@ impl MultiList {
             mw.1 = if sdata[plies].killer.read(mov) {
                 KILLER_VAL
             } else {
-                sdata.hh.score(mov, pc, board.player, sdata, plies)
+                sdata.hh.lookup_hh(mov, pc, board.player, sdata, plies)
             };
             i += 1;
         }

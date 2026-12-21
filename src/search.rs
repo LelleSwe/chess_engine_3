@@ -845,7 +845,7 @@ impl SearchData {
     pub fn new() -> Self {
         Self {
             hh: Box::new(HistoryData::new()),
-            stack: vec![SearchNode::default(); SDIDXOFFSET + 1],
+            stack: vec![SearchNode::default(); 1],
         }
     }
 
@@ -859,17 +859,18 @@ impl SearchData {
     }
 }
 
-pub const SDIDXOFFSET: usize = 1;
 // observe:
 // hacky stuff!
+// update:
+// no longer hacky!
 impl Index<usize> for SearchData {
     type Output = SearchNode;
     fn index(&self, index: usize) -> &Self::Output {
-        &self.stack[index + SDIDXOFFSET]
+        &self.stack[index]
     }
 }
 impl IndexMut<usize> for SearchData {
     fn index_mut(&mut self, index: usize) -> &mut Self::Output {
-        &mut self.stack[index + SDIDXOFFSET]
+        &mut self.stack[index]
     }
 }

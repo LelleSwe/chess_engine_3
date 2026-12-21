@@ -10,7 +10,7 @@ use crate::{
     movegen::MoveGen,
     moves::{DefaultMoveList, Move, MoveList},
     nnue::{CONST_NNUE, Column, NNUE},
-    search::{PVTable, SDIDXOFFSET, SearchData, SearchNode, USE_NNUE},
+    search::{PVTable, SearchData, SearchNode, USE_NNUE},
     timestat::TimeStat,
     transtable::{TTEntry, TranspositionTable, perfttt::PerftTT},
     zobrist::{IdHash, Zobrist},
@@ -92,7 +92,7 @@ impl Engine {
         self.movegens.push(None);
 
         self.init_board = board;
-        self.search.stack = vec![SearchNode::default(); 1 + SDIDXOFFSET];
+        self.search.stack = vec![SearchNode::default(); 1];
     }
 
     pub fn make_move(&mut self, mov: Move) {
