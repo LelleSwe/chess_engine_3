@@ -3,6 +3,7 @@ use core::cmp::Ord;
 use core::convert::From;
 use core::fmt::{self, Display, Write};
 use core::iter::from_fn;
+use core::sync::atomic::{AtomicU64, Ordering};
 use core::{error::Error, iter::Iterator};
 use std::collections::HashSet;
 use std::fs;
@@ -10,6 +11,8 @@ use std::panic::AssertUnwindSafe;
 use std::panic::catch_unwind;
 use std::time::Instant;
 
+use crate::movegen::MoveGen;
+use crate::moves::DefaultMoveList;
 use crate::zobrist::{IdHash, Zobrist};
 use crate::{
     bitboard::Bitboard,
@@ -74,14 +77,16 @@ impl Game {
 
         // init pieces
         let mut bb = self.init.get_all().into_iter();
-        let mut write = 0;
+        let mut write: u8 = 0;
         for i in 0..32 {
             write >>= 4;
             if let Some(b) = bb.next() {
                 let sq = Square::from(b);
                 let bb = Bitboard::from(sq);
                 let pc = self.init.get_piece(bb);
+                assert!(pc != NoPiece);
                 let mut wpc = pc as u8;
+                assert!(wpc < 6);
                 if pc == Rook {
                     let white = self.init.white_castle;
                     let black = self.init.black_castle;
@@ -99,9 +104,9 @@ impl Game {
                     }
                     // eprintln!("wpc? {} sq? {} white? {} black? {}", wpc, sq, white, black);
                 }
-                write |= wpc << 4;
                 let black = bool::from(bb & self.init.black_combined) as u8;
-                write |= black << (3 + 4);
+                assert!(black == 0 || black == 1);
+                write |= (wpc | black << 3) << 4;
             }
 
             if i % 2 == 1 {
@@ -111,6 +116,7 @@ impl Game {
         }
         // en passant and side to move
         let enp = self.init.enp_square.bitscan_lsb() as u8;
+        assert!(enp <= 64, "en passant goofy? {}", enp);
         let stm = if self.init.player == Player::White {
             0
         } else {
@@ -177,7 +183,7 @@ impl Game {
 
             out <<= 2;
             out |= if move_type == 3 {
-                promotion as u16 - 2
+                promotion as u16 - 1
             } else {
                 0
             };
@@ -228,13 +234,34 @@ impl Game {
         }
         macro_rules! require {
             ($cond:expr) => {
-                if $cond { Ok(()) } else { let err: Box<dyn Error> =  stringify!(file!():(line!()) condition failed).to_owned().into();Err(err) }
+                if $cond {
+                    Ok(())
+                } else {
+                    let err: Box<dyn Error> = format!("{}:{}  condition failed: {}", file!(), line!(), stringify!($cond)).to_owned().into();
+                    Err(err)
+                }
+
             };
+            ($cond:expr $(, $errprint:expr )+) => {
+                if $cond {
+                    Ok(())
+                } else {
+                    let mut errstr = format!("{}:{}  condition failed: {}", file!(), (line!()), stringify!($cond));
+                    errstr += &format_args!($($errprint  ),*).to_string();
+                    let err: Box<dyn Error> = errstr.to_owned().into();
+                    Err(err)
+                }};
+
         }
         let mut board = Board::get_empty();
 
         let tot_bb = u64::from_le_bytes(get!(8));
-        require!(tot_bb.count_ones() <= 32)?;
+        require!(
+            tot_bb.count_ones() <= 32,
+            "\n{}\n{}",
+            Bitboard(tot_bb),
+            tot_bb.count_ones()
+        )?;
         let mut tot_bb = Bitboard(tot_bb).into_iter();
         for _ in 0..16 {
             let pc1pc2 = u8::from_le_bytes(get!(1));
@@ -274,7 +301,7 @@ impl Game {
         let stm = if stmps >> 7 == 1 { Black } else { White };
         board.player = stm;
         let ps = stmps & 0b1111111;
-        require!(ps <= 64)?;
+        require!(ps <= 64, "\n{:b}", ps)?;
         if ps != 64 {
             let bb = Square::from(ps).to_bb();
             board.enp_square = bb;
@@ -314,8 +341,8 @@ impl Game {
             require!(from != to)?;
             let promotion = {
                 if mov >> 14 == 3 {
-                    let t = (mov >> 12) & 2;
-                    Piece::from(t as u8 + 2)
+                    let t = (mov >> 12) & 3;
+                    Piece::from(t as u8 + 1)
                 } else {
                     NoPiece
                 }
@@ -497,6 +524,8 @@ pub struct VFStat {
 
 const PRINT_GAMES: bool = false;
 const RANDOM_FEN: bool = false;
+static ILLEGAL_MOVES: AtomicU64 = AtomicU64::new(0);
+static MALFORMED_GAMES: AtomicU64 = AtomicU64::new(0);
 impl VFStat {
     pub fn new(path: &str) -> Self {
         Self {
@@ -558,65 +587,85 @@ impl VFStat {
         let mut start = Instant::now();
 
         from_fn(move || {
-            // eprintln!("{}", streamer.len());
-            let now = Instant::now();
-            if (now - start).as_secs() >= 1 {
-                let covered = init_len - streamer.len();
-                let percent = (covered * 100) / init_len;
-                println!("covered {} / {} bytes, {:02}%", covered, init_len, percent);
-                start = now;
-            }
-            if RANDOM_FEN && pulled_pos % 65536 == 0 && pulled_pos / 65536 < 51 {
-                let mut out = String::new();
-                board.to_fen(&mut out).unwrap();
-                println!("{}", out);
-            }
-            if streamer.len() == 0 && current.is_none() {
-                return None;
-            }
-            if wtf.is_none() {
-                let potgame = Game::from_bytes(streamer);
-                let (game, adv) = match potgame {
-                    Ok(s) => s,
-                    Err(_) => return None,
-                };
-                if PRINT_GAMES && pulled_games < 10 {
-                    // println!("{}", game);
+            'a: loop {
+                // eprintln!("{}", streamer.len());
+                let now = Instant::now();
+                if (now - start).as_secs() >= 1 {
+                    let covered = init_len - streamer.len();
+                    let percent = (covered * 100) / init_len;
+                    println!("covered {} / {} bytes, {:02}%", covered, init_len, percent);
+                    start = now;
                 }
-                streamer = &streamer[adv..];
-                current = Some(game);
-                let g = current.as_ref().unwrap();
-                wtf = Some(current.as_ref().unwrap().movescores.clone());
-                idx = 0;
-                // moves = Some(wtf.unwrap().iter().map(|e| e.0));
-                board = g.init.clone();
-                pulled_pos += 1;
-                return Some((g.score, g.outcome, true, g.init.hash));
-            }
-
-            if wtf.is_some()
-                && let Some(&(mov, score)) = wtf.as_ref().unwrap().get(idx)
-            {
-                if PRINT_GAMES && pulled_games < 5 && current.is_some() {
+                if RANDOM_FEN && pulled_pos % 65536 == 0 && pulled_pos / 65536 < 51 {
                     let mut out = String::new();
                     board.to_fen(&mut out).unwrap();
-                    // if score.abs() > 30_000 {
-                    println!("{} ({})", out, score);
-                    // }
+                    println!("{}", out);
                 }
-                idx += 1;
-                board.make_move(mov);
-                let outcome = current.as_ref().unwrap().outcome;
-                if idx >= wtf.as_ref().unwrap().len() {
-                    wtf = None;
-                    current = None;
+                if streamer.len() == 0 && current.is_none() {
+                    return None;
+                }
+                if wtf.is_none() {
+                    let potgame = Game::from_bytes(streamer);
+                    let (game, adv) = match potgame {
+                        Ok(s) => s,
+                        Err(s) => {
+                            eprintln!("Malformed vf game!");
+                            eprintln!("  game {}, problem: {}", pulled_games, s);
+
+                            MALFORMED_GAMES.fetch_add(1, Ordering::Relaxed);
+                            // continue 'a;
+                            return None;
+                        }
+                    };
+                    if PRINT_GAMES && pulled_games < 10 {
+                        // println!("{}", game);
+                    }
+                    streamer = &streamer[adv..];
+                    current = Some(game);
+                    let g = current.as_ref().unwrap();
+                    wtf = Some(current.as_ref().unwrap().movescores.clone());
                     idx = 0;
-                    pulled_games += 1;
+                    // moves = Some(wtf.unwrap().iter().map(|e| e.0));
+                    board = g.init.clone();
+                    pulled_pos += 1;
+                    return Some((g.score, g.outcome, true, g.init.hash));
                 }
-                pulled_pos += 1;
-                return Some((score, outcome, false, board.hash));
+
+                if wtf.is_some()
+                    && let Some(&(mov, score)) = wtf.as_ref().unwrap().get(idx)
+                {
+                    if PRINT_GAMES && pulled_games < 5 && current.is_some() {
+                        let mut out = String::new();
+                        board.to_fen(&mut out).unwrap();
+                        // if score.abs() > 30_000 {
+                        println!("{} ({})", out, score);
+                        // }
+                    }
+                    let mut ml = DefaultMoveList::new();
+                    let mg = MoveGen::new(&board);
+                    mg.generate_moves(&board, &mut ml);
+                    if !ml.contains(mov) {
+                        let mut out = String::new();
+                        board.to_fen(&mut out).unwrap();
+                        println!("illegal move! position {}\nmove {} idx {}", out, mov, idx);
+                        ILLEGAL_MOVES.fetch_add(1, Ordering::Relaxed);
+                        // continue 'a;
+                        // return None;
+                    }
+                    idx += 1;
+                    board.make_move(mov);
+                    let outcome = current.as_ref().unwrap().outcome;
+                    if idx >= wtf.as_ref().unwrap().len() {
+                        wtf = None;
+                        current = None;
+                        idx = 0;
+                        pulled_games += 1;
+                    }
+                    pulled_pos += 1;
+                    return Some((score, outcome, false, board.hash));
+                }
+                return None;
             }
-            None
         })
     }
 
@@ -629,6 +678,11 @@ impl VFStat {
 
         let total = self.dupes_map.len() as u64 + self.dupe_count;
         let percent = |part, tot| (100 * part) / tot;
+
+        let illegal = ILLEGAL_MOVES.load(Ordering::Relaxed);
+        let malformed = MALFORMED_GAMES.load(Ordering::Relaxed);
+        println!("illegal moves played {}", illegal);
+        println!("malformed games found {}", malformed);
 
         println!("finished reading!");
         println!("Total positions: {}", total);

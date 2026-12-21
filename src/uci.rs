@@ -198,9 +198,11 @@ pub fn uci() {
                 let mut debug = false;
                 let mut time = false;
                 let mut bulk = false;
+
                 if perft_tt.is_none() {
-                    perft_tt = Some(Arc::new(PerftTT::new(1 << 24)));
+                    perft_tt = Some(Arc::new(PerftTT::new(1 << 20)));
                 }
+
                 while let Some(arg) = parts.next() {
                     let _ = match u32::from_str_radix(arg, 10) {
                         Ok(s) => depth = s,
@@ -235,7 +237,7 @@ pub fn uci() {
                 if time {
                     end = Instant::now();
                     println!(
-                        "time taken: {} seconds\n total nodes: {}\nnps: {}",
+                        "time taken: {} seconds\n total nodes: {}\nnps: {:.0}",
                         (end - start).as_secs_f64(),
                         tot.1,
                         tot.1 as f64 / (end - start).as_secs_f64()

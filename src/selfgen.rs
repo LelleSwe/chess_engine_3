@@ -1,5 +1,7 @@
+use core::ops::Drop;
+use std::fmt::Write as FmtWrite;
 use std::fs::{File, OpenOptions};
-use std::io::{BufRead, BufReader, BufWriter, Write};
+use std::io::{BufRead, BufReader, BufWriter, Write as IOWrite};
 use std::iter;
 use std::mem;
 use std::random::random;
@@ -11,7 +13,7 @@ use std::time::Duration;
 use std::time::Instant;
 use std::{error::Error, iter::Iterator};
 
-use crate::movegen::is_legal;
+use crate::movegen::{MoveGen, is_legal};
 use crate::moves::{DefaultMoveList, MoveList};
 use crate::viriformat::*;
 use crate::zobrist::next;
@@ -31,6 +33,13 @@ pub struct Shared {
     pub seen_games: usize,
     pub target_poss: usize,
     pub out_writer: BufWriter<File>,
+}
+
+impl Drop for Shared {
+    fn drop(&mut self) {
+        self.out_writer.flush().unwrap();
+        eprintln!("flushed out");
+    }
 }
 
 // eh probably good enough. No reuse at least
@@ -62,6 +71,7 @@ impl SelfGen {
             .append(false)
             .write(true)
             .create(true)
+            .truncate(true)
             .open(out)?;
         let in_file = OpenOptions::new().read(true).open(opening)?;
         let mut seed = seed.unwrap_or(random(..));
@@ -187,10 +197,12 @@ impl SelfGen {
         engine2.add_softnodes(&softnodes).unwrap();
         engine2.add_hardnodes(&hardnodes).unwrap();
         engine2.suppress_print = true;
-        let (mut stm, mut nstm) = (&mut engine1, &mut engine2);
-        stm.use_nnue = false;
-        nstm.use_nnue = false;
-        // stm.use_nnue = true;
+        // let (mut stm, mut nstm) = (&mut engine1, &mut engine2);
+        // stm.use_nnue = false;
+        // nstm.use_nnue = false;
+
+        let mut stm = engine1;
+        stm.use_nnue = true;
         // nstm.use_nnue = true;
 
         'aaaaa: loop {
@@ -364,9 +376,16 @@ impl SelfGen {
 
                 // maybe tt move illegal or smth? Try a re-search?
                 stm.ensure_movegen();
-                if !is_legal(stm.get_movegen().unwrap(), stm.get_board(), mov) {
+                let mg = MoveGen::new(stm.get_board());
+                if !is_legal(&mg, stm.get_board(), mov) {
                     // just in case it's something truly strange so we don't permastall thread
-                    // eprintln!("triggered illegal fail");
+                    eprint!("triggered illegal fail. move? {} tt? ", mov,);
+                    let mut o = String::new();
+                    match stm.tt.get(stm.get_board().hash) {
+                        None => o += "no move",
+                        Some(s) => write!(&mut o, "{}", s.best_move).unwrap(),
+                    };
+                    eprintln!("{}", o);
                     continue 'aaaaa;
                 }
                 {
@@ -404,9 +423,13 @@ impl SelfGen {
 impl Shared {
     pub fn write_game(&mut self, game: Game) -> Result<(), Box<dyn Error>> {
         let mut v = Vec::with_capacity(1024);
-        if game.format(&mut v).is_err() {
-            eprintln!("\nformatting game failed... for some reason");
-            return Ok(());
+        let tf = game.format(&mut v);
+        match tf {
+            Ok(()) => (),
+            Err(s) => {
+                eprintln!("\nformatting game failed... for some reason. {:?}", s);
+                return Ok(());
+            }
         }
 
         self.out_writer.write_all(v.as_ref())?;

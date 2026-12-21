@@ -22,3 +22,4 @@ huh.bullet
 /ignore*
 /_src
 /beans_weights.txt
+*.epd

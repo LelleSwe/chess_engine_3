@@ -140,7 +140,7 @@ impl Piece {
 
 const impl From<u8> for Piece {
     fn from(value: u8) -> Self {
-        // assert!(value < 7);
+        assert!(value < 6);
         unsafe { *(&value as *const u8 as *const Self) }
     }
 }
@@ -177,6 +177,7 @@ pub enum Castle {
 
 impl From<u8> for Castle {
     fn from(value: u8) -> Self {
+        assert!(value <= 3);
         unsafe { *(&value as *const u8 as *const Self) }
     }
 }
@@ -347,6 +348,7 @@ const impl From<Bitboard> for Square {
 
 const impl From<u8> for Square {
     fn from(value: u8) -> Self {
+        assert!(value < 64);
         unsafe { *(&value as *const u8 as *const Self) }
     }
 }
