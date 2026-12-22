@@ -15,7 +15,7 @@ use crate::{
     search::{MAX_PVS, USE_NNUE},
     selfgen::SelfGen,
     transtable::perfttt::PerftTT,
-    viriformat::{Game, VFStat, pretty_print_list},
+    viriformat::{Game, VFMode, VFStat, pretty_print_list},
 };
 
 pub fn uci() {
@@ -360,14 +360,24 @@ pub fn uci() {
                 writer.write_all(v.as_ref()).unwrap();
             }
             "viristat" => {
-                let mut mode = "analyze";
+                let mut mode = VFMode::Analyze;
                 let mut in_file = None;
                 let mut out_file = None;
+                let mut forbid_multi = false;
                 while let Some(s) = parts.next() {
                     match s {
                         "in" => in_file = Some(parts.next().unwrap()),
                         "out" => out_file = Some(parts.next().unwrap()),
-                        "mode" => mode = parts.next().unwrap(),
+                        "mode" => {
+                            mode = match parts.next().unwrap().to_lowercase().as_str() {
+                                "analyze" => VFMode::Analyze,
+                                "validate" => VFMode::Validate,
+                                "fixwdl" => VFMode::FixWdl,
+                                "sanitize" => VFMode::Sanitize,
+                                _ => panic!("input valid"),
+                            }
+                        }
+                        "forbid_multi" => forbid_multi = true,
                         _ => (),
                     }
                 }
@@ -377,13 +387,8 @@ pub fn uci() {
                     true
                 });
                 // let file = parts.next().unwrap();
-                let mut stats = VFStat::new(in_file.unwrap());
-                if ["analyze", "validate"].contains(&mode) {
-                    stats.count();
-                }
-                if mode == "fixwdl" {
-                    stats.fix_wdl(out_file);
-                }
+                let mut stats = VFStat::new(in_file.unwrap(), mode, out_file, forbid_multi);
+                stats.run();
             }
             "bench" => bench(&mut engine),
 

@@ -157,23 +157,24 @@ impl From<&str> for Bitboard {
 
 impl Display for Bitboard {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let mut out = "".to_owned();
-
-        println!("{}", self.0);
         for i in 0..64 {
             let posa: Bitboard = Square::from(i).into();
             let pos = posa.0.swap_bytes();
 
-            out += match pos & Into::<u64>::into(*self) == 0 {
-                true => ".",
-                false => "P",
-            };
+            write!(
+                f,
+                "{}",
+                match pos & Into::<u64>::into(*self) == 0 {
+                    true => '.',
+                    false => 'P',
+                }
+            )?;
 
             if i % 8 == 7 {
-                out += "\n";
+                write!(f, "\n")?;
             }
         }
-        f.write_str(&out)
+        Ok(())
     }
 }
 

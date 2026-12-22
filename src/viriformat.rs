@@ -2,19 +2,21 @@ use core::clone::Clone;
 use core::cmp::Ord;
 use core::convert::From;
 use core::fmt::{self, Display, Write as fmtWrite};
-use core::iter::from_fn;
-use core::sync::atomic::{AtomicU64, Ordering};
+use core::hint::prefetch_read;
+use core::iter::{from_fn, repeat_with};
+use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use core::time::Duration;
 use core::{error::Error, iter::Iterator};
-use std::collections::HashSet;
 use std::fs::{self, OpenOptions};
-use std::io::{BufWriter, Write as ioWrite};
-use std::panic::AssertUnwindSafe;
-use std::panic::catch_unwind;
+use std::io::{BufWriter, Write as ioWrite, stdout};
+use std::panic;
+use std::sync::{Arc, Mutex};
+use std::thread::{self, available_parallelism};
 use std::time::Instant;
 
 use crate::movegen::MoveGen;
 use crate::moves::DefaultMoveList;
-use crate::zobrist::{IdHash, Zobrist};
+use crate::zobrist::Zobrist;
 use crate::{
     bitboard::Bitboard,
     board::{Board, Piece, Player, Square},
@@ -204,13 +206,7 @@ impl Game {
             // why would it fail here?
             // I wonder if I have some horrible unsafe ub somewhere
             // though it feels like that should've caused all kinds of issues already
-            if catch_unwind(AssertUnwindSafe(|| {
-                board.make_move(mov);
-            }))
-            .is_err()
-            {
-                return Err(());
-            };
+            board.make_move_err::<true>(mov)?;
         }
 
         // null delimiter
@@ -294,7 +290,10 @@ impl Game {
                 } else {
                     pc
                 });
-                board.flip_piece(stm, pt, bb);
+                match board.flip_piece_err(stm, pt, bb) {
+                    Ok(_) => (),
+                    Err(_) => return Err("uh_oh".to_owned().into()),
+                }
             }
         }
 
@@ -366,7 +365,10 @@ impl Game {
             let mov = Move::newp(from, to, promotion);
             game.add_ms(mov, score);
             // eprintln!("mov {}\nboard\n{}", mov, board);
-            board.make_move(mov);
+            board.make_move_err::<true>(mov).map_err(|_| {
+                let err: Box<dyn Error> = "move making failed".to_owned().into();
+                err
+            })?;
         }
 
         Ok((game, idx))
@@ -499,22 +501,35 @@ pub fn test_simple_format() {
     eprintln!("{}", out)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VFMode {
+    Analyze,
+    Validate,
+    FixWdl,
+    Sanitize,
+}
+
 const MAX_SCORE: i32 = 5_000;
 const BUCKET_RANGE: i32 = 100;
 const BUCKETS: usize = ((2 * MAX_SCORE) / BUCKET_RANGE) as usize + 1;
 pub struct VFStat {
+    mode: VFMode,
     file: Vec<u8>,
+    out_path: Option<String>,
+    forbid_multi: bool,
     // if we're gonna be looking at hundred+ millions of positions, I would worry about 64bit
     // zobrists having hash collisions.
     // Although at that scale I might have to swap for a stable bloom filter or smth
     // to fit in memory, so probably fine anyway
-    dupes_map: HashSet<Zobrist, IdHash>,
+    // dupes_map: Arc<Mutex<HashSet<Zobrist, IdHash>>>,
+    dupes: Arc<BloomFilter>,
     dupe_count: u64,
+    total: u64,
     wins: u64,
     draws: u64,
     losses: u64,
     games: u64,
-    score_dist: [usize; BUCKETS],
+    score_dist: [u64; BUCKETS],
     score_over_game: Vec<Vec<i16>>,
 
     // scaling stuff
@@ -522,16 +537,23 @@ pub struct VFStat {
 }
 
 const PRINT_GAMES: bool = false;
-const RANDOM_FEN: bool = false;
-const VALIDATE_VF: bool = false;
+// const RANDOM_FEN: bool = false;
 static ILLEGAL_MOVES: AtomicU64 = AtomicU64::new(0);
 static MALFORMED_GAMES: AtomicU64 = AtomicU64::new(0);
+static COVERED_BYTES: AtomicUsize = AtomicUsize::new(0);
 impl VFStat {
-    pub fn new(in_path: &str) -> Self {
+    pub fn new(in_path: &str, mode: VFMode, out_path: Option<&str>, forbid_multi: bool) -> Self {
+        let file = fs::read(in_path).unwrap();
+        let bloom = Arc::new(BloomFilter::new(file.len()));
         Self {
-            file: fs::read(in_path).unwrap(),
-            dupes_map: HashSet::with_hasher(IdHash::new()),
+            mode: mode,
+            file: file,
+            out_path: out_path.map(|e| e.to_owned()),
+            forbid_multi,
+            // dupes_map: Arc::new(Mutex::new(HashSet::with_hasher(IdHash::new()))),
+            dupes: bloom,
             dupe_count: 0,
+            total: 0,
             wins: 0,
             draws: 0,
             losses: 0,
@@ -540,51 +562,6 @@ impl VFStat {
             score_over_game: Vec::new(),
 
             fine_dist: [(0, 0, 0); MAX_SCORE as usize * 2 + 1],
-        }
-    }
-
-    pub fn collect(&mut self, stream: impl Iterator<Item = (i16, u8, bool, Zobrist)>) {
-        let mut pulled_games = 0;
-        let mut move_idx = 0;
-        for (score, wdl, newgame, hash) in stream {
-            move_idx += 1;
-            match wdl {
-                0 => self.losses += 1,
-                1 => self.draws += 1,
-                2 => self.wins += 1,
-                _ => panic!("invalid win/loss found"),
-            }
-
-            if self.dupes_map.contains(&hash) {
-                self.dupe_count += 1;
-            }
-            self.dupes_map.insert(hash);
-
-            if newgame {
-                move_idx = 0;
-                self.games += 1;
-                pulled_games += 1;
-                if pulled_games < 10 {
-                    self.score_over_game.push(Vec::new());
-                }
-            }
-
-            if pulled_games < 10 {
-                let idx = self.score_over_game.len() - 1;
-                self.score_over_game[idx].push(score as i16);
-            }
-            let score2 = (score as i32).clamp(-MAX_SCORE, MAX_SCORE) + MAX_SCORE;
-            self.score_dist[(score2 / BUCKET_RANGE) as usize] += 1;
-
-            if move_idx > 8 {
-                let clamped = (MAX_SCORE + score as i32).clamp(0, 2 * MAX_SCORE) as usize;
-                match wdl as usize {
-                    0 => self.fine_dist[clamped].2 += 1,
-                    1 => self.fine_dist[clamped].1 += 1,
-                    2 => self.fine_dist[clamped].0 += 1,
-                    _ => unreachable!(),
-                }
-            }
         }
     }
 
@@ -685,7 +662,7 @@ impl VFStat {
         };
         let inv = {
             let det = pre_inv[0][0] * pre_inv[1][1] - pre_inv[0][1] * pre_inv[1][0];
-            println!("determinant? {}", det);
+            // println!("determinant? {}", det);
             let pre_adj = [
                 [pre_inv[1][1], -pre_inv[1][0]],
                 [-pre_inv[0][1], pre_inv[0][0]],
@@ -718,127 +695,129 @@ impl VFStat {
         (rscale, rbias)
     }
 
-    pub fn stream(file: &[u8]) -> impl Iterator<Item = (i16, u8, bool, Zobrist)> {
-        // let mut streamer: &[u8] = self.file.as_ref();
-        let mut game_stream = Self::stream_game(file);
-        // let mut streamer = file;
-        // let init_len = streamer.len();
-        let mut current: Option<Game> = None;
-        let mut board = Board::get_empty();
-        let mut wtf = None;
-        let mut idx = 0;
-        let mut pulled_games = 0;
-        let mut pulled_pos: u64 = 0;
+    pub fn run(&mut self) {
+        let threads: usize = if self.forbid_multi {
+            1
+        } else {
+            let w = available_parallelism().unwrap().get() / 2;
+            w.min(self.file.len() / (1 << 20)).max(1)
+        };
+        let mut block_size = self.file.len() / threads;
+        block_size ^= block_size & 3;
 
-        from_fn(move || {
-            // eprintln!("{}", streamer.len());
-            if RANDOM_FEN && pulled_pos % 65536 == 0 && pulled_pos / 65536 < 51 {
-                let mut out = String::new();
-                board.to_fen(&mut out).unwrap();
-                println!("{}", out);
-            }
-            if current.is_none() {
-                current = game_stream.next();
-                if current.is_none() {
-                    return None;
-                }
-                let g = current.as_ref().unwrap();
-                wtf = Some(current.as_ref().unwrap().movescores.clone());
-                idx = 0;
-                // moves = Some(wtf.unwrap().iter().map(|e| e.0));
-                board = g.init.clone();
-                pulled_pos += 1;
-                return Some((g.score, g.outcome, true, g.init.hash));
-            }
+        let out = self
+            .out_path
+            .as_ref()
+            .filter(|_| self.mode == VFMode::FixWdl || self.mode == VFMode::Sanitize)
+            .map(|e| {
+                Arc::new(Mutex::new(BufWriter::new(
+                    OpenOptions::new()
+                        .write(true)
+                        .truncate(true)
+                        .create(true)
+                        .open(e)
+                        .unwrap(),
+                )))
+            });
 
-            if wtf.is_some()
-                && let Some(&(mov, score)) = wtf.as_ref().unwrap().get(idx)
-            {
-                if PRINT_GAMES && pulled_games < 5 && current.is_some() {
-                    let mut out = String::new();
-                    board.to_fen(&mut out).unwrap();
-                    // if score.abs() > 30_000 {
-                    println!("{} ({})", out, score);
-                    // }
+        // eprintln!("block_size {}", block_size);
+        // eprintln!("threads {}", threads);
+
+        let mut wbdo = [0; 4];
+        thread::scope(|spawner| {
+            let mut handles = Vec::new();
+            let file = &self.file;
+            let flen = self.file.len();
+            for i in 0..threads {
+                // let dupes = self.dupes_map.clone();
+                let start = block_size * i;
+                let mut end = block_size * (i + 1);
+                if i == threads - 1 {
+                    end = flen;
                 }
-                if VALIDATE_VF {
-                    let mut ml = DefaultMoveList::new();
-                    let mg = MoveGen::new(&board);
-                    mg.generate_moves(&board, &mut ml);
-                    if !ml.contains(mov) {
-                        let mut out = String::new();
-                        board.to_fen(&mut out).unwrap();
-                        println!("illegal move! position {}\nmove {} idx {}", out, mov, idx);
-                        ILLEGAL_MOVES.fetch_add(1, Ordering::Relaxed);
-                        // continue 'a;
-                        // return None;
+                let bloom = self.dupes.clone();
+                // eprintln!("start {} end {}", start, end);
+                let validate = self.mode == VFMode::Validate;
+                let mode = self.mode;
+                let out_f = out.clone();
+                let thread = spawner.spawn(move || {
+                    let mut scanner = VFScanner::new(start, end, bloom);
+
+                    if mode == VFMode::FixWdl {
+                        if let Some(of) = out_f {
+                            scanner.fix_wdl(file, of.clone());
+                        } else {
+                            eprintln!("must pass out file to fixwdl")
+                        }
+                    } else {
+                        let stream = VFScanner::stream(file, start, end, validate);
+                        scanner.collect(stream);
+                    }
+                    // eprintln!("thread {} saw {} positions", i, scanner.total);
+                    scanner
+                });
+                handles.push(thread);
+            }
+            // eprintln!("spawned threads!");
+
+            let mut start = Instant::now();
+            loop {
+                let now = Instant::now();
+                if (now - start).as_secs() < 1 {
+                    thread::sleep(Duration::from_millis(100));
+                }
+                let covered = COVERED_BYTES.load(Ordering::Relaxed);
+                let percent = (covered * 100) / flen;
+                print!("\rcovered {} / {} bytes, {:02}%", covered, flen, percent);
+                stdout().flush().unwrap();
+                start = now;
+
+                if handles.iter().all(|e| e.is_finished()) {
+                    break;
+                }
+            }
+            println!();
+
+            for handle in handles {
+                match handle.join() {
+                    Err(_) => panic!("uh bad"),
+                    Ok(s) => {
+                        self.dupe_count += s.dupe_count;
+                        self.total += s.total;
+                        self.wins += s.wins;
+                        self.draws += s.draws;
+                        self.losses += s.losses;
+                        self.games += s.games;
+                        self.score_dist
+                            .iter_mut()
+                            .enumerate()
+                            .for_each(|(i, e)| *e += s.score_dist[i]);
+                        self.fine_dist.iter_mut().enumerate().for_each(|(i, e)| {
+                            e.0 += s.fine_dist[i].0;
+                            e.1 += s.fine_dist[i].1;
+                            e.2 += s.fine_dist[i].2;
+                        });
+
+                        wbdo.iter_mut()
+                            .zip(s.wbdo_fails.iter())
+                            .for_each(|(a, b)| *a += b);
                     }
                 }
-                idx += 1;
-                board.make_move(mov);
-                let outcome = current.as_ref().unwrap().outcome;
-                if idx >= wtf.as_ref().unwrap().len() {
-                    wtf = None;
-                    current = None;
-                    idx = 0;
-                    pulled_games += 1;
-                }
-                pulled_pos += 1;
-                return Some((score, outcome, false, board.hash));
             }
-            return None;
-        })
+        });
+
+        if self.mode == VFMode::FixWdl {
+            println!("white fails: {}", wbdo[0]);
+            println!("black fails: {}", wbdo[1]);
+            println!("draw fails: {}", wbdo[2]);
+            println!("was okay: {}", wbdo[3]);
+        } else {
+            self.report_count();
+        }
     }
 
-    pub fn stream_game(file: &[u8]) -> impl Iterator<Item = Game> {
-        // let mut streamer: &[u8] = self.file.as_ref();
-        let mut streamer = file;
-        let init_len = streamer.len();
-        let mut pulled_games = 0;
-
-        let mut start = Instant::now();
-
-        from_fn(move || {
-            // eprintln!("{}", streamer.len());
-            let now = Instant::now();
-            if (now - start).as_secs() >= 1 {
-                let covered = init_len - streamer.len();
-                let percent = (covered * 100) / init_len;
-                println!("covered {} / {} bytes, {:02}%", covered, init_len, percent);
-                start = now;
-            }
-            if streamer.len() == 0 {
-                return None;
-            }
-            let potgame = Game::from_bytes(streamer);
-            let (game, adv) = match potgame {
-                Ok(s) => s,
-                Err(s) => {
-                    eprintln!("Malformed vf game!");
-                    eprintln!("  game {}, problem: {}", pulled_games, s);
-
-                    MALFORMED_GAMES.fetch_add(1, Ordering::Relaxed);
-                    // continue 'a;
-                    return None;
-                }
-            };
-            if PRINT_GAMES && pulled_games < 10 {
-                // println!("{}", game);
-            }
-            pulled_games += 1;
-            streamer = &streamer[adv..];
-            return Some(game);
-        })
-    }
-
-    pub fn count(&mut self) {
-        let mut vec2 = Vec::new();
-        // now we're thinking with hacky portals :clueless:
-        std::mem::swap(&mut vec2, &mut self.file);
-        self.collect(Self::stream(vec2.as_ref()));
-        std::mem::swap(&mut vec2, &mut self.file);
-
-        let total = self.dupes_map.len() as u64 + self.dupe_count;
+    pub fn report_count(&self) {
+        let total = self.total;
         let percent = |part, tot| (100 * part) / tot;
 
         let illegal = ILLEGAL_MOVES.load(Ordering::Relaxed);
@@ -849,7 +828,7 @@ impl VFStat {
         println!("finished reading!");
         println!("Total positions: {}", total);
         println!(
-            "Duplicate positions: {}, {}%",
+            "Approx duplicate positions: {}, {}%",
             self.dupe_count,
             percent(self.dupe_count, total)
         );
@@ -877,21 +856,269 @@ impl VFStat {
         let (scale, bias) = self.calc_scale();
         println!("data scale: {}, data bias: {}", scale, bias);
     }
+}
 
-    pub fn fix_wdl(&self, out_file: Option<&str>) {
-        let mut out = BufWriter::new(
-            OpenOptions::new()
-                .write(true)
-                .truncate(true)
-                .open(out_file.unwrap())
-                .unwrap(),
-        );
+struct VFScanner {
+    start: usize,
+    end: usize,
+    total: u64,
+    // dupes: Arc<Mutex<HashSet<Zobrist, IdHash>>>,
+    dupes: Arc<BloomFilter>,
+    dupe_count: u64,
+    wins: u64,
+    draws: u64,
+    losses: u64,
+    games: u64,
+    score_dist: [u64; BUCKETS],
+    score_over_game: Vec<Vec<i16>>,
+    fine_dist: [(u64, u64, u64); MAX_SCORE as usize * 2 + 1],
 
+    pub wbdo_fails: [u64; 4],
+}
+
+impl VFScanner {
+    pub fn new(
+        start: usize,
+        end: usize,
+        // dupes: Arc<Mutex<HashSet<Zobrist, IdHash>>>,
+        dupes: Arc<BloomFilter>,
+    ) -> Self {
+        Self {
+            start,
+            end,
+            total: 0,
+            dupes,
+            dupe_count: 0,
+            wins: 0,
+            draws: 0,
+            losses: 0,
+            games: 0,
+            score_dist: [0; BUCKETS],
+            score_over_game: Vec::new(),
+            fine_dist: [(0, 0, 0); MAX_SCORE as usize * 2 + 1],
+            wbdo_fails: [0; 4],
+        }
+    }
+
+    pub fn stream(
+        file: &Vec<u8>,
+        start: usize,
+        end: usize,
+        validate: bool,
+    ) -> impl Iterator<Item = (i16, u8, bool, Zobrist)> {
+        // let mut streamer: &[u8] = self.file.as_ref();
+        let mut game_stream = Self::stream_game(file, start, end);
+        // let mut streamer = file;
+        // let init_len = streamer.len();
+        let mut current: Option<Game> = None;
+        let mut board = Board::get_empty();
+        let mut wtf = None;
+        let mut idx = 0;
+        let mut pulled_games = 0;
+        // let mut pulled_pos: u64 = 0;
+
+        from_fn(move || {
+            loop {
+                // eprintln!("{}", streamer.len());
+                // if RANDOM_FEN && pulled_pos % 65536 == 0 && pulled_pos / 65536 < 51 {
+                //     let mut out = String::new();
+                //     board.to_fen(&mut out).unwrap();
+                //     println!("{}", out);
+                // }
+                if current.is_none() {
+                    current = game_stream.next();
+                    if current.is_none() {
+                        // eprintln!("no more? saw {} games", pulled_games);
+                        return None;
+                    }
+                    let g = current.as_ref().unwrap();
+                    wtf = Some(g.movescores.clone());
+                    idx = 0;
+                    // moves = Some(wtf.unwrap().iter().map(|e| e.0));
+                    board = g.init.clone();
+                    // pulled_pos += 1;
+                    return Some((g.score, g.outcome, true, g.init.hash));
+                }
+
+                if wtf.as_ref().is_some_and(|e| idx >= e.len()) {
+                    current = None;
+                    wtf = None;
+                }
+
+                if wtf.is_some()
+                    && let Some(&(mov, score)) = wtf.as_ref().unwrap().get(idx)
+                {
+                    if PRINT_GAMES && pulled_games < 5 && current.is_some() {
+                        let mut out = String::new();
+                        board.to_fen(&mut out).unwrap();
+                        // if score.abs() > 30_000 {
+                        println!("{} ({})", out, score);
+                        // }
+                    }
+                    if validate {
+                        let mut ml = DefaultMoveList::new();
+                        let mg = MoveGen::new(&board);
+                        mg.generate_moves(&board, &mut ml);
+                        if !ml.contains(mov) {
+                            let mut out = String::new();
+                            board.to_fen(&mut out).unwrap();
+                            println!("illegal move! position {}\nmove {} idx {}", out, mov, idx);
+                            ILLEGAL_MOVES.fetch_add(1, Ordering::Relaxed);
+                            // continue 'a;
+                            // return None;
+                        }
+                    }
+                    idx += 1;
+                    if board.make_move_err::<true>(mov).is_err() {
+                        eprintln!("make move failed");
+                        return None;
+                    };
+
+                    let outcome = current.as_ref().unwrap().outcome;
+                    if idx >= wtf.as_ref().unwrap().len() {
+                        current = None;
+                        wtf = None;
+                        idx = 0;
+                        pulled_games += 1;
+                    }
+                    // pulled_pos += 1;
+                    return Some((score, outcome, false, board.hash));
+                }
+                // eprintln!(
+                //     " this one? game exists? {} moves exist? {} index? {} nmbr of moves? {}",
+                //     current.is_some(),
+                //     wtf.is_some(),
+                //     idx,
+                //     wtf.as_ref().unwrap().len()
+                // );
+                // return None;
+            }
+        })
+    }
+
+    pub fn stream_game(file: &Vec<u8>, start: usize, end: usize) -> impl Iterator<Item = Game> {
+        // let mut streamer: &[u8] = self.file.as_ref();
+        let mut streamer: &[u8] = file.as_ref();
+        let mut pulled_games = 0;
+        // streamer = &streamer[..];
+        let mut idx = start;
+        // eprintln!("start idx: {}", idx);
+        while idx < end {
+            if start + 2500 < idx {
+                panic!("very long run detected");
+            }
+            // eprintln!("idx? {}", idx);
+            match Game::from_bytes(&streamer[idx..]) {
+                Err(_) => idx += 4,
+                Ok((_, adv)) => {
+                    let next = Game::from_bytes(&streamer[idx + adv..]);
+                    if next.is_ok() {
+                        break;
+                    } else {
+                        idx += 4;
+                    }
+                }
+            }
+        }
+        // eprintln!(
+        //     "found starter, {} after start, {} left",
+        //     idx - start,
+        //     end - idx
+        // );
+        streamer = &streamer[idx..];
+
+        from_fn(move || {
+            // eprintln!("{}", streamer.len());
+            if streamer.len() == 0 || idx >= end {
+                // eprintln!("streamer? {}", streamer.len());
+                return None;
+            }
+            let potgame = Game::from_bytes(streamer);
+            let (game, adv) = match potgame {
+                Ok(s) => s,
+                Err(s) => {
+                    eprintln!("Malformed vf game!");
+                    eprintln!("  game {}, problem: {}", pulled_games, s);
+
+                    MALFORMED_GAMES.fetch_add(1, Ordering::Relaxed);
+                    // panic!("yeah what");
+                    // continue 'a;
+                    return None;
+                }
+            };
+            if PRINT_GAMES && pulled_games < 10 {
+                // println!("{}", game);
+            }
+            pulled_games += 1;
+            streamer = &streamer[adv..];
+            idx += adv;
+            COVERED_BYTES.fetch_add(adv, Ordering::Relaxed);
+            return Some(game);
+        })
+    }
+
+    pub fn collect(&mut self, stream: impl Iterator<Item = (i16, u8, bool, Zobrist)>) {
+        let mut pulled_games = 0;
+        let mut move_idx = 0;
+        let mut probe_list = [0; 16];
+        let mut probe_len = 0;
+        for (score, wdl, newgame, hash) in stream {
+            self.total += 1;
+            move_idx += 1;
+            match wdl {
+                0 => self.losses += 1,
+                1 => self.draws += 1,
+                2 => self.wins += 1,
+                _ => panic!("invalid win/loss found"),
+            }
+
+            probe_list[probe_len] = hash.to_u64();
+            probe_len += 1;
+            if probe_len == 16 {
+                let amount = self.dupes.probe_insert(&probe_list, probe_len);
+                probe_len = 0;
+                self.dupe_count += amount;
+            }
+            // self.dupes.insert(hash.to_u64());
+
+            if newgame {
+                move_idx = 0;
+                self.games += 1;
+                pulled_games += 1;
+                if pulled_games < 10 {
+                    self.score_over_game.push(Vec::new());
+                }
+            }
+
+            if pulled_games < 10 {
+                let idx = self.score_over_game.len() - 1;
+                self.score_over_game[idx].push(score as i16);
+            }
+            let score2 = (score as i32).clamp(-MAX_SCORE, MAX_SCORE) + MAX_SCORE;
+            self.score_dist[(score2 / BUCKET_RANGE) as usize] += 1;
+
+            if move_idx > 8 {
+                let clamped = (MAX_SCORE + score as i32).clamp(0, 2 * MAX_SCORE) as usize;
+                match wdl as usize {
+                    0 => self.fine_dist[clamped].2 += 1,
+                    1 => self.fine_dist[clamped].1 += 1,
+                    2 => self.fine_dist[clamped].0 += 1,
+                    _ => unreachable!(),
+                }
+            }
+        }
+        if probe_len > 0 {
+            let amount = self.dupes.probe_insert(&probe_list, probe_len);
+            self.dupe_count += amount;
+        }
+    }
+
+    pub fn fix_wdl(&mut self, in_file: &Vec<u8>, out: Arc<Mutex<impl ioWrite>>) {
         let mut white_fails: u64 = 0;
         let mut draw_fails: u64 = 0;
         let mut black_fails: u64 = 0;
         let mut okay: u64 = 0;
-        for mut game in Self::stream_game(&self.file) {
+        for mut game in Self::stream_game(in_file, self.start, self.end) {
             let last_score = game.movescores[game.movescores.len() - 1].1;
             if last_score > 100 && game.outcome != 2 {
                 white_fails += 1;
@@ -907,13 +1134,21 @@ impl VFStat {
             }
             let mut s = Vec::with_capacity(1024);
             game.format(&mut s).unwrap();
-            out.write_all(s.as_ref()).unwrap();
+            {
+                let mut writer = out.lock().unwrap();
+                writer.write_all(s.as_ref()).unwrap();
+            }
         }
-        out.flush().unwrap();
-        println!("white fails: {}", white_fails);
-        println!("black fails: {}", black_fails);
-        println!("draw fails: {}", draw_fails);
-        println!("okay: {}", okay);
+
+        {
+            let mut writer = out.lock().unwrap();
+            writer.flush().unwrap();
+        }
+
+        self.wbdo_fails[0] = white_fails;
+        self.wbdo_fails[1] = black_fails;
+        self.wbdo_fails[2] = draw_fails;
+        self.wbdo_fails[3] = okay;
     }
 }
 
@@ -936,4 +1171,86 @@ pub fn pretty_print_fun<T>(list: &[T], f: impl Fn(&T) -> ()) {
         }
     }
     println!("]");
+}
+
+// dunno if these are good or not, randomly generated primes
+const HASH_PARAMS: [(u128, u128); 2] = [
+    (3695980631838130373, 2951148049447309279),
+    (8067664717278025697, 1835269452076389103),
+];
+pub struct BloomFilter {
+    bitarr: Vec<AtomicU64>,
+    k: usize,
+}
+
+impl BloomFilter {
+    pub fn new(byte_count: usize) -> Self {
+        // approx 4.5 bytes per position
+        let n = byte_count as f64 / 4.5;
+        // gives 0.01% false positive rate
+        // since we get like 2-3% dupes I think this should be a decent target
+        let m = -n * f64::ln(0.01 / 100.) / f64::ln(2.).powi(2);
+        // let m = -n * f64::ln(0.01) / f64::ln(2.).powi(2);
+        let k = f64::ln(2.) * m / n;
+
+        let size = (m + 7.) as usize / 64;
+        let hashers = (k + 1.) as usize;
+        let vec = repeat_with(|| AtomicU64::new(0))
+            .take(size)
+            .collect::<Vec<_>>();
+        Self {
+            bitarr: vec,
+            k: hashers,
+        }
+    }
+
+    pub fn probe_insert(&self, hashes: &[u64; 16], len: usize) -> u64 {
+        let (a0, b0) = HASH_PARAMS[0];
+        let (a1, b1) = HASH_PARAMS[1];
+        let mut dupes = 0;
+        for &hash in hashes.iter().take(len) {
+            let hash = hash as u128;
+            let h0 = (a0 * (hash + b0)) >> 64;
+            let h1 = (a1 * (hash + b1)) >> 64;
+            let h0 = h0 as usize;
+            let h1 = h1 as usize;
+
+            let idx = (h0 - h1) % self.bitarr.len();
+            let ptr = unsafe { self.bitarr.as_ptr().add(idx) };
+            prefetch_read(ptr, core::hint::Locality::L1);
+        }
+        for &hash in hashes.iter().take(len) {
+            let hash = hash as u128;
+            let h0 = (a0 * (hash + b0)) >> 64;
+            let h1 = (a1 * (hash + b1)) >> 64;
+            let h0 = h0 as usize;
+            let h1 = h1 as usize;
+
+            let idx = (h0 - h1) % self.bitarr.len();
+            let mut found = true;
+
+            for i in 1..=self.k {
+                let rand = (h0 + h1 * i) >> 26;
+                let mask = 1 << rand;
+
+                loop {
+                    let val = match self.bitarr[(idx + i).min(self.bitarr.len() - 1)].try_update(
+                        Ordering::AcqRel,
+                        Ordering::Acquire,
+                        |curr| Some(curr | mask),
+                    ) {
+                        Err(_) => continue,
+                        Ok(s) => s,
+                    };
+
+                    if val & mask == 0 {
+                        found = false;
+                    }
+                    break;
+                }
+            }
+            dupes += found as u64;
+        }
+        dupes
+    }
 }

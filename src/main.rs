@@ -8,7 +8,7 @@
     test,
     random,
     portable_simd,
-    iter_array_chunks
+    hint_prefetch
 )]
 #![cfg_attr(target_has_atomic = "128", feature(integer_atomics))]
 #![cfg_attr(not(target_has_atomic = "128"), feature(sync_unsafe_cell))]

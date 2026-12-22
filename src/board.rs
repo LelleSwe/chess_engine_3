@@ -1,6 +1,7 @@
 use core::convert::Into;
 use core::fmt;
 use core::iter::Iterator;
+use core::result::Result;
 use std::fmt::Write;
 use std::{
     fmt::Display,
@@ -428,7 +429,25 @@ impl Board {
         self.hash.flip_piece(player, piece, pos);
     }
 
-    pub fn make_move(&mut self, mov: Move) -> &mut Self {
+    pub fn flip_piece_err(
+        &mut self,
+        player: Player,
+        piece: Piece,
+        pos: Bitboard,
+    ) -> Result<(), ()> {
+        let idx = piece as usize;
+        if idx >= 6 {
+            return Err(());
+        }
+        self.flip_piece(player, piece, pos);
+        Ok(())
+    }
+
+    pub fn make_move(&mut self, mov: Move) {
+        unsafe { self.make_move_err::<false>(mov).unwrap_unchecked() };
+    }
+
+    pub fn make_move_err<const MAY_ERR: bool>(&mut self, mov: Move) -> Result<(), ()> {
         let promote = mov.promotion();
         let from_sq = mov.from_sq();
         let from_bb = Bitboard::from(from_sq);
@@ -450,16 +469,36 @@ impl Board {
         // en passant
         if pc == Piece::Pawn && to_bb & self.enp_square != Bitboard::from(0) {
             match self.player {
-                Player::White => self.flip_piece(
-                    !self.player,
-                    Piece::Pawn,
-                    Bitboard::from(Square::from(to_sq as u8 - 8)),
-                ),
-                Player::Black => self.flip_piece(
-                    !self.player,
-                    Piece::Pawn,
-                    Bitboard::from(Square::from(to_sq as u8 + 8)),
-                ),
+                Player::White => {
+                    if MAY_ERR {
+                        self.flip_piece_err(
+                            !self.player,
+                            Piece::Pawn,
+                            Bitboard::from(Square::from(to_sq as u8 - 8)),
+                        )?
+                    } else {
+                        self.flip_piece(
+                            !self.player,
+                            Piece::Pawn,
+                            Bitboard::from(Square::from(to_sq as u8 - 8)),
+                        )
+                    }
+                }
+                Player::Black => {
+                    if MAY_ERR {
+                        self.flip_piece_err(
+                            !self.player,
+                            Piece::Pawn,
+                            Bitboard::from(Square::from(to_sq as u8 + 8)),
+                        )?
+                    } else {
+                        self.flip_piece(
+                            !self.player,
+                            Piece::Pawn,
+                            Bitboard::from(Square::from(to_sq as u8 + 8)),
+                        )
+                    }
+                }
             }
         }
         if pc != Piece::Pawn {
@@ -495,36 +534,72 @@ impl Board {
 
         // capture
         if capture != Piece::NoPiece {
-            self.flip_piece(!self.player, capture, to_bb);
+            if MAY_ERR {
+                self.flip_piece_err(!self.player, capture, to_bb)?;
+            } else {
+                self.flip_piece(!self.player, capture, to_bb);
+            }
         }
 
         // promotion
         if promote != Piece::NoPiece {
-            self.flip_piece(self.player, promote, to_bb);
+            if MAY_ERR {
+                self.flip_piece_err(self.player, promote, to_bb)?;
+            } else {
+                self.flip_piece(self.player, promote, to_bb);
+            }
         } else {
-            self.flip_piece(self.player, pc, to_bb);
+            if MAY_ERR {
+                self.flip_piece_err(self.player, pc, to_bb)?;
+            } else {
+                self.flip_piece(self.player, pc, to_bb);
+            }
         }
 
         // moving from
-        self.flip_piece(self.player, pc, from_bb);
+        if MAY_ERR {
+            self.flip_piece_err(self.player, pc, from_bb)?;
+        } else {
+            self.flip_piece(self.player, pc, from_bb);
+        }
 
         // short castle
         if pc == Piece::King && from_sq == Square::E1 && to_sq == Square::G1 {
-            self.flip_piece(Player::White, Piece::Rook, Bitboard::from(Square::H1));
-            self.flip_piece(Player::White, Piece::Rook, Bitboard::from(Square::F1));
+            if MAY_ERR {
+                self.flip_piece_err(Player::White, Piece::Rook, Bitboard::from(Square::H1))?;
+                self.flip_piece_err(Player::White, Piece::Rook, Bitboard::from(Square::F1))?;
+            } else {
+                self.flip_piece(Player::White, Piece::Rook, Bitboard::from(Square::H1));
+                self.flip_piece(Player::White, Piece::Rook, Bitboard::from(Square::F1));
+            }
         }
         if pc == Piece::King && from_sq == Square::E8 && to_sq == Square::G8 {
-            self.flip_piece(Player::Black, Piece::Rook, Bitboard::from(Square::H8));
-            self.flip_piece(Player::Black, Piece::Rook, Bitboard::from(Square::F8));
+            if MAY_ERR {
+                self.flip_piece_err(Player::Black, Piece::Rook, Bitboard::from(Square::H8))?;
+                self.flip_piece_err(Player::Black, Piece::Rook, Bitboard::from(Square::F8))?;
+            } else {
+                self.flip_piece(Player::Black, Piece::Rook, Bitboard::from(Square::H8));
+                self.flip_piece(Player::Black, Piece::Rook, Bitboard::from(Square::F8));
+            }
         }
         // long castle
         if pc == Piece::King && from_sq == Square::E1 && to_sq == Square::C1 {
-            self.flip_piece(Player::White, Piece::Rook, Bitboard::from(Square::A1));
-            self.flip_piece(Player::White, Piece::Rook, Bitboard::from(Square::D1));
+            if MAY_ERR {
+                self.flip_piece_err(Player::White, Piece::Rook, Bitboard::from(Square::A1))?;
+                self.flip_piece_err(Player::White, Piece::Rook, Bitboard::from(Square::D1))?;
+            } else {
+                self.flip_piece(Player::White, Piece::Rook, Bitboard::from(Square::A1));
+                self.flip_piece(Player::White, Piece::Rook, Bitboard::from(Square::D1));
+            }
         }
         if pc == Piece::King && from_sq == Square::E8 && to_sq == Square::C8 {
-            self.flip_piece(Player::Black, Piece::Rook, Bitboard::from(Square::A8));
-            self.flip_piece(Player::Black, Piece::Rook, Bitboard::from(Square::D8));
+            if MAY_ERR {
+                self.flip_piece_err(Player::Black, Piece::Rook, Bitboard::from(Square::A8))?;
+                self.flip_piece_err(Player::Black, Piece::Rook, Bitboard::from(Square::D8))?;
+            } else {
+                self.flip_piece(Player::Black, Piece::Rook, Bitboard::from(Square::A8));
+                self.flip_piece(Player::Black, Piece::Rook, Bitboard::from(Square::D8));
+            }
         }
 
         let wcastle = self.white_castle;
@@ -564,8 +639,7 @@ impl Board {
         if self.player == Player::White {
             self.fmove += 1;
         }
-
-        self
+        Ok(())
     }
 
     pub fn make_null(&mut self) -> &mut Self {

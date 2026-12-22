@@ -9,5 +9,5 @@ edition = "2024"
 debug = true
 opt-level = 3
 # target-cpu = "native"
-lto = "fat"
+# lto = "fat"
 
