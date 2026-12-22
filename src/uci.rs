@@ -15,7 +15,7 @@ use crate::{
     search::{MAX_PVS, USE_NNUE},
     selfgen::SelfGen,
     transtable::perfttt::PerftTT,
-    viriformat::{Game, VFStat},
+    viriformat::{Game, VFStat, pretty_print_list},
 };
 
 pub fn uci() {
@@ -264,6 +264,15 @@ pub fn uci() {
                 } else {
                     println!("static nnue {}", engine.nnue.eval(engine.get_board()));
                 }
+                // let (stm, nstm) = engine.get_accums();
+                // let mut white = Vec::new();
+                // let mut black = Vec::new();
+                // for (&a, &b) in stm.inner.iter().zip(nstm.inner.iter()).take(16) {
+                //     white.push(a);
+                //     black.push(b);
+                // }
+                // pretty_print_list(&white);
+                // pretty_print_list(&black);
             }
 
             "makebest" => {
@@ -351,9 +360,30 @@ pub fn uci() {
                 writer.write_all(v.as_ref()).unwrap();
             }
             "viristat" => {
-                let file = parts.next().unwrap();
-                let mut stats = VFStat::new(file);
-                stats.count();
+                let mut mode = "analyze";
+                let mut in_file = None;
+                let mut out_file = None;
+                while let Some(s) = parts.next() {
+                    match s {
+                        "in" => in_file = Some(parts.next().unwrap()),
+                        "out" => out_file = Some(parts.next().unwrap()),
+                        "mode" => mode = parts.next().unwrap(),
+                        _ => (),
+                    }
+                }
+                assert!(if in_file.is_some() && out_file.is_some() {
+                    in_file.unwrap() != out_file.unwrap()
+                } else {
+                    true
+                });
+                // let file = parts.next().unwrap();
+                let mut stats = VFStat::new(in_file.unwrap());
+                if ["analyze", "validate"].contains(&mode) {
+                    stats.count();
+                }
+                if mode == "fixwdl" {
+                    stats.fix_wdl(out_file);
+                }
             }
             "bench" => bench(&mut engine),
 

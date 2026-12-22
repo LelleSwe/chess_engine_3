@@ -5,7 +5,7 @@ use core::mem::transmute;
 
 use crate::board::{Board, Player};
 
-const LSIZE: usize = 64;
+const LSIZE: usize = 128;
 
 // train shits
 const SCALE: i32 = 400;
@@ -14,7 +14,7 @@ const QB: i32 = 64;
 
 // pub const CONST_NNUE: NNUE = unsafe { transmute(*include_bytes!("../nets/gen3t6_512hl.bin")) };
 // pub const CONST_NNUE: NNUE = unsafe { transmute(*include_bytes!("../nets/beans.bin")) };
-pub const CONST_NNUE: NNUE = unsafe { transmute(*include_bytes!("../nets/288m_test3_64hl.bin")) };
+pub const CONST_NNUE: NNUE = unsafe { transmute(*include_bytes!("../nets/gen8_128hl_lindwl.bin")) };
 
 #[repr(C)]
 
@@ -129,7 +129,7 @@ impl NNUE {
 // #[repr(C, align(32))]
 // #[repr(C)]
 pub struct Column {
-    inner: [i16; LSIZE],
+    pub inner: [i16; LSIZE],
 }
 
 impl Column {

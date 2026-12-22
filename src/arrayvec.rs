@@ -5,7 +5,7 @@ use core::ops::{FnMut, Index, IndexMut};
 use std::cmp::Ordering;
 use std::fmt::Debug;
 use std::mem::MaybeUninit;
-use std::ptr;
+// use std::ptr;
 
 #[derive(Debug)]
 pub struct ArrayVec<T, const N: usize> {
