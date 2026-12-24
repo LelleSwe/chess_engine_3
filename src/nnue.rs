@@ -8,13 +8,13 @@ use crate::board::{Board, Player};
 const LSIZE: usize = 128;
 
 // train shits
-const SCALE: i32 = 400;
+const SCALE: i32 = 418;
 const QA: i32 = 255;
 const QB: i32 = 64;
 
 // pub const CONST_NNUE: NNUE = unsafe { transmute(*include_bytes!("../nets/gen3t6_512hl.bin")) };
 // pub const CONST_NNUE: NNUE = unsafe { transmute(*include_bytes!("../nets/beans.bin")) };
-pub const CONST_NNUE: NNUE = unsafe { transmute(*include_bytes!("../nets/gen8_128hl_lindwl.bin")) };
+pub const CONST_NNUE: NNUE = unsafe { transmute(*include_bytes!("../nets/g348_128hl.bin")) };
 
 #[repr(C)]
 

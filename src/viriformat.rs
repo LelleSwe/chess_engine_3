@@ -1,18 +1,19 @@
+use core::alloc::Layout;
 use core::clone::Clone;
 use core::cmp::Ord;
 use core::convert::From;
 use core::fmt::{self, Display, Write as fmtWrite};
 use core::hint::prefetch_read;
-use core::iter::{from_fn, repeat_with};
-use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use core::iter::from_fn;
+use core::sync::atomic::{AtomicU16, AtomicU64, AtomicUsize, Ordering};
 use core::time::Duration;
 use core::{error::Error, iter::Iterator};
 use std::fs::{self, OpenOptions};
 use std::io::{BufWriter, Write as ioWrite, stdout};
-use std::panic;
 use std::sync::{Arc, Mutex};
 use std::thread::{self, available_parallelism};
 use std::time::Instant;
+use std::{alloc, panic};
 
 use crate::movegen::MoveGen;
 use crate::moves::DefaultMoveList;
@@ -522,6 +523,11 @@ pub struct VFStat {
     // Although at that scale I might have to swap for a stable bloom filter or smth
     // to fit in memory, so probably fine anyway
     // dupes_map: Arc<Mutex<HashSet<Zobrist, IdHash>>>,
+    // what would you know? Got some use for the bloom filter after all.
+    // not because the hashset is too big for memory, but because Mutex<HashSet>
+    // is so damn slow. The lock took like 80-90% of runtime on 8 threads, but with this
+    // there's no such concerns! Of course there's a (very) small false positive/negative rate now,
+    // but that's probably fine. Not like we care about 1% duplicates anyway
     dupes: Arc<BloomFilter>,
     dupe_count: u64,
     total: u64,
@@ -604,22 +610,41 @@ impl VFStat {
     // since data isn't perfect, but it seems to be small enough that I'm just gonna approximate it
     // away when training :P
     pub fn calc_scale(&self) -> (f64, f64) {
-        let mut mapped = [0.; MAX_SCORE as usize * 2 + 1];
+        let mut w_mapped = [0.; MAX_SCORE as usize * 2 + 1];
+        let mut d_mapped = [0.; MAX_SCORE as usize * 2 + 1];
+        let mut l_mapped = [0.; MAX_SCORE as usize * 2 + 1];
         self.fine_dist
             .iter()
             .enumerate()
             .filter(|e| e.1.0 + e.1.1 + e.1.2 > 0)
             .for_each(|(i, &(w, d, l))| {
                 let tot = w + d + l;
-                if tot >= 1000 {
-                    mapped[i] = (w + d / 2) as f64 / tot as f64;
-                }
+                // if tot >= 1000 {
+                w_mapped[i] = (w) as f64 / tot as f64;
+                d_mapped[i] = (d) as f64 / tot as f64;
+                l_mapped[i] = (l) as f64 / tot as f64;
+                // }
             });
-        // let compressed = mapped
-        //     .iter()
-        //     .array_chunks::<5>()
-        //     .map(|e| e.iter().map(|&&e| e).sum::<f64>() / 5.)
-        //     .collect::<Vec<f64>>();
+        let _compressed = w_mapped
+            .iter()
+            .array_chunks::<5>()
+            .map(|e| e.iter().map(|&&e| e).sum::<f64>() / 5.)
+            // .map(|&e| e)
+            .collect::<Vec<f64>>();
+        // pretty_print_list(&compressed);
+        let _compressed = d_mapped
+            .iter()
+            .array_chunks::<5>()
+            .map(|e| e.iter().map(|&&e| e).sum::<f64>() / 5.)
+            // .map(|&e| e)
+            .collect::<Vec<f64>>();
+        // pretty_print_list(&compressed);
+        let _compressed = l_mapped
+            .iter()
+            .array_chunks::<5>()
+            .map(|e| e.iter().map(|&&e| e).sum::<f64>() / 5.)
+            // .map(|&e| e)
+            .collect::<Vec<f64>>();
         // pretty_print_list(&compressed);
 
         let ps = self
@@ -1179,7 +1204,7 @@ const HASH_PARAMS: [(u128, u128); 2] = [
     (8067664717278025697, 1835269452076389103),
 ];
 pub struct BloomFilter {
-    bitarr: Vec<AtomicU64>,
+    bitarr: Vec<AtomicU16>,
     k: usize,
 }
 
@@ -1189,15 +1214,20 @@ impl BloomFilter {
         let n = byte_count as f64 / 4.5;
         // gives 0.01% false positive rate
         // since we get like 2-3% dupes I think this should be a decent target
-        let m = -n * f64::ln(0.01 / 100.) / f64::ln(2.).powi(2);
-        // let m = -n * f64::ln(0.01) / f64::ln(2.).powi(2);
+        // should be every so slightly higher since I use the blocking filter,
+        // but probably not a problem
+        // actually let's just beef it up by 30% anyway
+        let m = -n * 1.30 * f64::ln(0.01 / 100.) / f64::ln(2.).powi(2);
         let k = f64::ln(2.) * m / n;
 
-        let size = (m + 7.) as usize / 64;
-        let hashers = (k + 1.) as usize;
-        let vec = repeat_with(|| AtomicU64::new(0))
-            .take(size)
-            .collect::<Vec<_>>();
+        let size = (m + 16.) as usize / 16;
+        let hashers = ((k + 1.) as usize).max(16);
+        // hoped to cache line align all under hopes of doing everything in one block.
+        // Too high fp
+        let layout = Layout::from_size_align(size * size_of::<AtomicU16>(), 64).unwrap();
+        let alooc = unsafe { alloc::alloc(layout) as *mut AtomicU16 };
+        let mut vec = unsafe { Vec::from_raw_parts(alooc, size, size) };
+        vec.iter_mut().for_each(|e| *e = AtomicU16::new(0));
         Self {
             bitarr: vec,
             k: hashers,
@@ -1216,8 +1246,11 @@ impl BloomFilter {
             let h1 = h1 as usize;
 
             let idx = (h0 - h1) % self.bitarr.len();
-            let ptr = unsafe { self.bitarr.as_ptr().add(idx) };
-            prefetch_read(ptr, core::hint::Locality::L1);
+            // let idx = idx & !63;
+            prefetch_read(
+                unsafe { self.bitarr.as_ptr().add(idx) },
+                core::hint::Locality::L1,
+            );
         }
         for &hash in hashes.iter().take(len) {
             let hash = hash as u128;
@@ -1227,14 +1260,16 @@ impl BloomFilter {
             let h1 = h1 as usize;
 
             let idx = (h0 - h1) % self.bitarr.len();
+            // let idx = idx & !63;
             let mut found = true;
 
             for i in 1..=self.k {
-                let rand = (h0 + h1 * i) >> 26;
+                let rand = ((h0 + h1 * i) as u64) >> 60;
                 let mask = 1 << rand;
 
                 loop {
-                    let val = match self.bitarr[(idx + i).min(self.bitarr.len() - 1)].try_update(
+                    let min = (idx + i).min(self.bitarr.len() - 1);
+                    let val = match self.bitarr[min].try_update(
                         Ordering::AcqRel,
                         Ordering::Acquire,
                         |curr| Some(curr | mask),
